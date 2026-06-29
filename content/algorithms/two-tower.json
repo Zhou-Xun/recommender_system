@@ -1,0 +1,113 @@
+{
+  "slug": "two-tower",
+  "name": "Two-Tower",
+  "name_en": "Two-Tower DSSM",
+  "category": "retrieval",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "embedding",
+    "ANN"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "双塔召回 + 向量检索。",
+  "intuition": "双塔模型把召回拆成两个独立编码器：用户塔 f_u 输出向量 v_u，物品塔 f_i 输出 v_i，匹配分 s(u,i)=v_u^T v_i。物品向量离线入库做 ANN（Faiss/HNSW），在线只算一次用户向量再毫秒级检索百万候选——是 YouTube、Facebook、阿里召回层的标准范式。",
+  "overview": "双塔模型把召回拆成两个独立编码器：用户塔 f_u 输出向量 v_u，物品塔 f_i 输出 v_i，匹配分 s(u,i)=v_u^T v_i。物品向量离线入库做 ANN（Faiss/HNSW），在线只算一次用户向量再毫秒级检索百万候选——是 YouTube、Facebook、阿里召回层的标准范式。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "召回 vs 精排：为什么需要双塔",
+      "body": "精排模型（NeuMF、DeepFM）可对数百候选做复杂交叉，但无法对百万全库逐对打分——延迟爆炸。召回阶段要在 50ms 内从百万物品筛出几百个候选，必须把打分分解成 s(u,i) = f(u)^T g(i)，用户侧算一次、物品侧预计算。\n\n双塔牺牲「用户-物品即时交叉」的表达能力，换取可分解的内积结构与 ANN 检索速度。复杂交叉留给下游精排。",
+      "diagram": "flowchart TB\n  million[\"百万物品库\"] --> recall[\"双塔 ANN: 毫秒\"]\n  recall --> hundreds[\"数百候选\"]\n  hundreds --> rank[\"精排: 复杂模型\"]"
+    },
+    {
+      "step": 2,
+      "title": "塔分离与向量索引",
+      "body": "训练完成后，物品塔对所有物品批量推理，向量写入 Faiss IVF/HNSW 索引。请求到来时，用户塔根据实时特征（当前点击、query、上下文）算出 v_u，在索引中做 Top-K 近邻搜索（内积或 L2）。\n\n物品向量可日更；用户向量每请求刷新。两塔参数独立，但训练时通过对比损失联合优化，使正样本对在空间中靠近。"
+    },
+    {
+      "step": 3,
+      "title": "训练目标：Sampled Softmax 与 BCE",
+      "body": "常见做法：把 (u,i) 正样本与 N 个负样本组成多类分类，用 sampled softmax 或 BCE。正样本 label=1，负样本 label=0，优化 v_u 与 v_i 使正对内积最大。\n\n也可沿用 BPR pairwise 损失。关键是负样本要「难」——纯随机负例梯度弱，流行度采样或 hard negative 提升召回质量。",
+      "latex": {
+        "title": "双塔打分",
+        "latex": "s(u,i)=\\langle f_u(u),f_i(i)\\rangle,\\quad f_u:\\mathcal{U}\\!\\to\\!\\mathbb{R}^d,\\; f_i:\\mathcal{I}\\!\\to\\!\\mathbb{R}^d",
+        "explanation": "两塔映射到同维空间，内积为匹配分。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "In-batch negatives：免费负样本",
+      "body": "一个 batch 含 B 个 (u,i) 正样本对。对用户 u，batch 内其他 B−1 个物品 i'≠i 天然是负样本——无需额外采样，GPU 上矩阵乘 U @ I^T 一次算 B² 个得分，极大提升负例吞吐。\n\n这是对比学习（SimCLR、CLIP）与推荐双塔共用的技巧。注意 batch 内物品流行度分布会影响负例难度；超大 batch 或 memory bank 可缓解。",
+      "diagram": "flowchart LR\n  batch[\"Batch: B 个 u,i 对\"] --> matmul[\"U @ I^T → B×B 得分矩阵\"]\n  matmul --> diag[\"对角线 = 正样本\"]\n  matmul --> off[\"非对角 = in-batch 负样本\"]"
+    },
+    {
+      "step": 5,
+      "title": "特征工程与多兴趣扩展",
+      "body": "用户塔可接入长期画像（年龄、城市）、短期行为序列（最近点击，用 Transformer 池化）、上下文（设备、时段）。物品塔接入类目、文本 embedding、封面图特征。\n\n单用户向量难以表达多兴趣（既看体育又看美妆），MIND、SIM 等多向量召回在双塔基础上扩展。但核心范式不变：可分解、可索引、召回优先。"
+    }
+  ],
+  "use_cases": [
+    "双塔召回",
+    "向量检索"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "双塔内积",
+      "latex": "s(u,i)=\\mathbf{v}_u^\\top\\mathbf{v}_i,\\quad \\mathbf{v}_u=f_u(u),\\;\\mathbf{v}_i=f_i(i)",
+      "explanation": "用户塔与物品塔输出同维向量，内积为召回分。"
+    },
+    {
+      "title": "Sampled Softmax",
+      "latex": "P(i|u)=\\frac{\\exp(s(u,i))}{\\exp(s(u,i))+\\sum_{j\\in\\mathcal{N}}\\exp(s(u,j))}",
+      "explanation": "N 为负样本集，常含 in-batch negatives。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "召回 vs 精排：为什么需要双塔",
+      "description": "精排模型（NeuMF、DeepFM）可对数百候选做复杂交叉，但无法对百万全库逐对打分——延迟爆炸。召回阶段要在 50ms 内从百万物品筛出几百个候选，必须把打分"
+    },
+    {
+      "id": "2",
+      "label": "塔分离与向量索引",
+      "description": "训练完成后，物品塔对所有物品批量推理，向量写入 Faiss IVF/HNSW 索引。请求到来时，用户塔根据实时特征（当前点击、query、上下文）算出 v_u，"
+    },
+    {
+      "id": "3",
+      "label": "训练目标：Sampled Softmax 与 BCE",
+      "description": "常见做法：把 (u,i) 正样本与 N 个负样本组成多类分类，用 sampled softmax 或 BCE。正样本 label=1，负样本 label=0，优"
+    },
+    {
+      "id": "4",
+      "label": "In-batch negatives：免费负样本",
+      "description": "一个 batch 含 B 个 (u,i) 正样本对。对用户 u，batch 内其他 B−1 个物品 i'≠i 天然是负样本——无需额外采样，GPU 上矩阵乘 U"
+    },
+    {
+      "id": "5",
+      "label": "特征工程与多兴趣扩展",
+      "description": "用户塔可接入长期画像（年龄、城市）、短期行为序列（最近点击，用 Transformer 池化）、上下文（设备、时段）。物品塔接入类目、文本 embedding、"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  subgraph user_tower [用户塔 在线]\n    uf[\"用户特征: id/历史/画像\"] --> enc_u[\"MLP / Transformer\"]\n    enc_u --> vu[\"v_u ∈ R^d\"]\n  end\n  subgraph item_tower [物品塔 离线]\n    itf[\"物品特征: id/类目/文本\"] --> enc_i[\"MLP\"]\n    enc_i --> vi[\"v_i ∈ R^d\"]\n    vi --> index[\"向量索引 ANN\"]\n  end\n  vu --> dot[\"内积 / 余弦\"]\n  index --> dot\n  dot --> topk[\"Top-K 召回\"]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/two-tower.py\n# Two-Tower DSSM",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

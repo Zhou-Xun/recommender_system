@@ -1,0 +1,13 @@
+{
+  "slug": "amazon-reviews",
+  "name": "Amazon Reviews 2023",
+  "description": "5.7 亿+ 评论与丰富商品元数据，适合电商推荐、冷启动与多模态专题。",
+  "source_url": "https://amazon-reviews-2023.github.io/",
+  "license_note": "学术研究常用；大规模下载需自行管理存储与许可。",
+  "fields": [
+    {"name": "rating", "type": "float", "description": "用户评分"},
+    {"name": "title", "type": "text", "description": "评论标题"},
+    {"name": "categories", "type": "category", "description": "商品类目"}
+  ],
+  "applicable_algorithms": ["content-based", "hybrid", "multimodal-rec", "two-tower"]
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AlgorithmDetail",
+  "type": "object",
+  "required": [
+    "slug", "name", "name_en", "category", "difficulty", "datasets",
+    "tags", "demo_mode", "summary", "intuition", "use_cases", "assumptions"
+  ],
+  "properties": {
+    "slug": { "type": "string" },
+    "name": { "type": "string" },
+    "name_en": { "type": "string" },
+    "category": { "type": "string" },
+    "difficulty": { "enum": ["beginner", "intermediate", "advanced", "expert"] },
+    "datasets": { "type": "array", "items": { "type": "string" } },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "demo_mode": { "enum": ["live", "precomputed", "concept"] },
+    "summary": { "type": "string" },
+    "intuition": { "type": "string" },
+    "use_cases": { "type": "array", "items": { "type": "string" } },
+    "assumptions": { "type": "array", "items": { "type": "string" } },
+    "formulas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "latex", "explanation"],
+        "properties": {
+          "title": { "type": "string" },
+          "latex": { "type": "string" },
+          "explanation": { "type": "string" }
+        }
+      }
+    },
+    "flow_steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "description"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "mermaid_flow": { "type": ["string", "null"] },
+    "code_blocks": { "type": "array" },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "engineering": { "type": "array" },
+    "interview": { "type": "array" },
+    "related": { "type": "array", "items": { "type": "string" } },
+    "complexity": { "type": ["string", "null"] }
+  }
+}

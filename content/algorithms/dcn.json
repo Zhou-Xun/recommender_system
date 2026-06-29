@@ -1,0 +1,109 @@
+{
+  "slug": "dcn",
+  "name": "Deep & Cross / DCN",
+  "name_en": "Deep & Cross Network",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "crossing",
+    "deep"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "Cross Network 自动高阶交叉。",
+  "intuition": "Deep & Cross Network（DCN）用 Cross Network 在输入层显式做有界阶数特征交叉，与并行 MLP 拼接后预测 CTR；DCN-V2 用矩阵代替向量进一步提升表达能力。",
+  "overview": "Deep & Cross Network（DCN）用 Cross Network 在输入层显式做有界阶数特征交叉，与并行 MLP 拼接后预测 CTR；DCN-V2 用矩阵代替向量进一步提升表达能力。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "Cross Network 动机",
+      "body": "DNN 需多层才能隐式学到特征交叉，且参数量大。DCN 设计专用交叉层：每层在原始输入 x₀ 上的交叉阶数 +1，L 层后最高达 L+1 阶，每层参数量 O(d)，d 为 embedding 拼接维度。\n\n适合 CTR 中「有界高阶交叉即可」的场景，比全连接更可解释、更省参。"
+    },
+    {
+      "step": 2,
+      "title": "交叉层递推：x_{l+1} = x₀ ⊙ (x_l^T w_l) + x_l",
+      "body": "x₀ 为初始 embedding 拼接向量。第 l 层用标量权重 w_l 与 x_l 做内积得到标量，再与 x₀ 逐元素乘（⊙），加残差 x_l 得 x_{l+1}。\n\n关键：每项交叉都锚定在 x₀ 上——保证交叉特征始终是原始域的显式组合，而非深层黑盒变换。L 层后多项式阶数线性增长至 L+1。",
+      "latex": {
+        "title": "DCN Cross 层（V1）",
+        "latex": "\\mathbf{x}_{l+1}=\\mathbf{x}_0\\odot(\\mathbf{w}_l^\\top\\mathbf{x}_l)+\\mathbf{x}_l",
+        "explanation": "⊙ 为逐元素乘；w_l 为第 l 层权重向量。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Deep 并行与输出",
+      "body": "另一路标准 MLP 处理同一 x₀，学习 Cross 难以表达的平滑非线性。最终把 Cross 输出 x_L 与 Deep 输出拼接，过线性层 + sigmoid 得 CTR。\n\n两路并行而非串行，避免 Cross 表示瓶颈限制 Deep；联合 LogLoss 训练。",
+      "latex": {
+        "title": "DCN 输出",
+        "latex": "\\hat{y}=\\sigma\\!\\left(\\mathbf{w}^\\top[\\mathbf{x}_L;\\mathbf{h}_{\\mathrm{deep}}]+b\\right)",
+        "explanation": "x_L 为 Cross 网络最后一层；h_deep 为 MLP 顶层。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "DCN-V2：矩阵交叉",
+      "body": "DCN-V2 将 w_l^T x_l 推广为 W_l x_l（矩阵乘），表达力更强，成为工业落地首选。思想不变：x₀ ⊙ (W_l x_l) + x_l 的递推，交叉仍显式、阶数可控。\n\n相对 FM 仅二阶，DCN 用层数控制高阶；相对 MLP 参数更省且交叉可解释。",
+      "latex": {
+        "title": "DCN-V2 Cross 层",
+        "latex": "\\mathbf{x}_{l+1}=\\mathbf{x}_0\\odot(\\mathbf{W}_l\\mathbf{x}_l+\\mathbf{b}_l)+\\mathbf{x}_l",
+        "explanation": "W_l 为 d×d 矩阵（可用低秩分解降参）。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "Criteo 实践与代码直觉",
+      "body": "输入：各域 embedding 拼接为 x₀，维度 m·k。Cross 层数 2–4 常见；Deep 2–3 层 FC。注意 x₀ 维度过大时 W_l 需低秩或块对角近似。\n\n与 DeepFM 比：DeepFM 固定二阶 FM + DNN；DCN 用层数调节交叉阶数，无独立 FM 支路。",
+      "code": {
+        "title": "Cross 层一步（V1）",
+        "language": "python",
+        "file_ref": "ml/models/dcn.py",
+        "code": "import torch\n\ndef cross_layer(x0, xl, wl):\n    # x0, xl: (B, d); wl: (d, 1)\n    cross_term = x0 * torch.matmul(xl, wl)  # (B, d)\n    return cross_term + xl"
+      }
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "Cross Network 动机",
+      "description": "DNN 需多层才能隐式学到特征交叉，且参数量大。DCN 设计专用交叉层：每层在原始输入 x₀ 上的交叉阶数 +1，L 层后最高达 L+1 阶，每层参数量 O(d"
+    },
+    {
+      "id": "2",
+      "label": "交叉层递推：x_{l+1} = x₀ ⊙ (x_l^T w_l) + x_l",
+      "description": "x₀ 为初始 embedding 拼接向量。第 l 层用标量权重 w_l 与 x_l 做内积得到标量，再与 x₀ 逐元素乘（⊙），加残差 x_l 得 x_{l+"
+    },
+    {
+      "id": "3",
+      "label": "Deep 并行与输出",
+      "description": "另一路标准 MLP 处理同一 x₀，学习 Cross 难以表达的平滑非线性。最终把 Cross 输出 x_L 与 Deep 输出拼接，过线性层 + sigmoi"
+    },
+    {
+      "id": "4",
+      "label": "DCN-V2：矩阵交叉",
+      "description": "DCN-V2 将 w_l^T x_l 推广为 W_l x_l（矩阵乘），表达力更强，成为工业落地首选。思想不变：x₀ ⊙ (W_l x_l) + x_l 的递推"
+    },
+    {
+      "id": "5",
+      "label": "Criteo 实践与代码直觉",
+      "description": "输入：各域 embedding 拼接为 x₀，维度 m·k。Cross 层数 2–4 常见；Deep 2–3 层 FC。注意 x₀ 维度过大时 W_l 需低秩或"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  x0[输入 x0] --> cross[Cross Network]\n  x0 --> deep[Deep MLP]\n  cross --> concat[拼接]\n  deep --> concat\n  concat --> y[CTR]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

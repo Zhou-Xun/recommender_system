@@ -1,0 +1,212 @@
+{
+  "dataset": "movielens-1m",
+  "name": "MovieLens 1M",
+  "summary": {
+    "users": 6040,
+    "items": 3883,
+    "ratings": 1000209,
+    "avg_rating": 3.582,
+    "sparsity": 0.9574,
+    "density_pct": 4.26
+  },
+  "rating_histogram": [
+    {
+      "rating": 1,
+      "count": 56174
+    },
+    {
+      "rating": 2,
+      "count": 107557
+    },
+    {
+      "rating": 3,
+      "count": 261197
+    },
+    {
+      "rating": 4,
+      "count": 348971
+    },
+    {
+      "rating": 5,
+      "count": 226310
+    }
+  ],
+  "user_activity_buckets": {
+    "1-20": 86,
+    "21-50": 1707,
+    "51-100": 1338,
+    "100+": 2909
+  },
+  "top_movies": [
+    {
+      "title": "American Beauty (1999)",
+      "cnt": 3428,
+      "avg_r": 4.32
+    },
+    {
+      "title": "Star Wars: Episode IV - A New Hope (1977)",
+      "cnt": 2991,
+      "avg_r": 4.45
+    },
+    {
+      "title": "Star Wars: Episode V - The Empire Strikes Back (1980)",
+      "cnt": 2990,
+      "avg_r": 4.29
+    },
+    {
+      "title": "Star Wars: Episode VI - Return of the Jedi (1983)",
+      "cnt": 2883,
+      "avg_r": 4.02
+    },
+    {
+      "title": "Jurassic Park (1993)",
+      "cnt": 2672,
+      "avg_r": 3.76
+    },
+    {
+      "title": "Saving Private Ryan (1998)",
+      "cnt": 2653,
+      "avg_r": 4.34
+    },
+    {
+      "title": "Terminator 2: Judgment Day (1991)",
+      "cnt": 2649,
+      "avg_r": 4.06
+    },
+    {
+      "title": "Matrix, The (1999)",
+      "cnt": 2590,
+      "avg_r": 4.32
+    },
+    {
+      "title": "Back to the Future (1985)",
+      "cnt": 2583,
+      "avg_r": 3.99
+    },
+    {
+      "title": "Silence of the Lambs, The (1991)",
+      "cnt": 2578,
+      "avg_r": 4.35
+    },
+    {
+      "title": "Men in Black (1997)",
+      "cnt": 2538,
+      "avg_r": 3.74
+    },
+    {
+      "title": "Raiders of the Lost Ark (1981)",
+      "cnt": 2514,
+      "avg_r": 4.48
+    },
+    {
+      "title": "Fargo (1996)",
+      "cnt": 2513,
+      "avg_r": 4.25
+    },
+    {
+      "title": "Sixth Sense, The (1999)",
+      "cnt": 2459,
+      "avg_r": 4.41
+    },
+    {
+      "title": "Braveheart (1995)",
+      "cnt": 2443,
+      "avg_r": 4.23
+    }
+  ],
+  "top_genres": [
+    {
+      "genre": "Drama",
+      "count": 1603
+    },
+    {
+      "genre": "Comedy",
+      "count": 1200
+    },
+    {
+      "genre": "Action",
+      "count": 503
+    },
+    {
+      "genre": "Thriller",
+      "count": 492
+    },
+    {
+      "genre": "Romance",
+      "count": 471
+    },
+    {
+      "genre": "Horror",
+      "count": 343
+    },
+    {
+      "genre": "Adventure",
+      "count": 283
+    },
+    {
+      "genre": "Sci-Fi",
+      "count": 276
+    },
+    {
+      "genre": "Children's",
+      "count": 251
+    },
+    {
+      "genre": "Crime",
+      "count": 211
+    },
+    {
+      "genre": "War",
+      "count": 143
+    },
+    {
+      "genre": "Documentary",
+      "count": 127
+    }
+  ],
+  "user_gender": [
+    {
+      "gender": "F",
+      "c": 1709
+    },
+    {
+      "gender": "M",
+      "c": 4331
+    }
+  ],
+  "user_age": [
+    {
+      "age": 1,
+      "c": 222
+    },
+    {
+      "age": 18,
+      "c": 1103
+    },
+    {
+      "age": 25,
+      "c": 2096
+    },
+    {
+      "age": 35,
+      "c": 1193
+    },
+    {
+      "age": 45,
+      "c": 550
+    },
+    {
+      "age": 50,
+      "c": 496
+    },
+    {
+      "age": 56,
+      "c": 380
+    }
+  ],
+  "teaching_notes": [
+    "评分矩阵高度稀疏，是协同过滤与矩阵分解教学的经典场景。",
+    "用户侧有 gender/age/occupation，物品侧有 genres，可构造特征交叉与 Wide&Deep 样例。",
+    "timestamp 字段可构造序列推荐与 DIN 的行为序列特征。"
+  ]
+}

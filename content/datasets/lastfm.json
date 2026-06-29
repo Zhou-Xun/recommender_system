@@ -1,0 +1,13 @@
+{
+  "slug": "lastfm",
+  "name": "LastFM HetRec",
+  "description": "音乐推荐 HetRec 2011 数据集，含用户-艺术家收听关系与标签。",
+  "source_url": "https://grouplens.org/datasets/hetrec-2011/",
+  "license_note": "GroupLens 研究数据集许可。",
+  "fields": [
+    {"name": "userID", "type": "int", "description": "用户"},
+    {"name": "artistID", "type": "int", "description": "艺术家"},
+    {"name": "weight", "type": "int", "description": "收听次数"}
+  ],
+  "applicable_algorithms": ["itemcf", "content-based", "kg-rec"]
+}

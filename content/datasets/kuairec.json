@@ -1,0 +1,13 @@
+{
+  "slug": "kuairec",
+  "name": "KuaiRec",
+  "description": "几乎全观测的用户-视频交互矩阵，适合偏差评估与离线 A/B 教学。",
+  "source_url": "https://kuairec.com/",
+  "license_note": "研究用途；含 caption 与社交网络扩展。",
+  "fields": [
+    {"name": "user_id", "type": "int", "description": "用户"},
+    {"name": "video_id", "type": "int", "description": "视频"},
+    {"name": "watch_ratio", "type": "float", "description": "观看比例"}
+  ],
+  "applicable_algorithms": ["lr", "wide-deep", "din", "ucb"]
+}

@@ -1,0 +1,129 @@
+{
+  "slug": "itemcf",
+  "name": "ItemCF",
+  "name_en": "Item-based Collaborative Filtering",
+  "category": "collaborative-filtering",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "CF",
+    "memory-based"
+  ],
+  "demo_mode": "live",
+  "summary": "基于物品相似度：根据你喜欢的电影，推荐与之相似的其他电影。",
+  "intuition": "ItemCF（基于物品的协同过滤）把相似度计算从「用户-用户」转到「物品-物品」：在 MovieLens 上比较 3883 部电影的评分列向量，找出「被同一批用户喜欢」的邻居电影。Amazon「购买此商品的顾客也购买了」即 ItemCF 的经典产品形态——物品数远小于用户数时，相似度矩阵更小、更稳定、可离线预计算。",
+  "overview": "ItemCF（基于物品的协同过滤）把相似度计算从「用户-用户」转到「物品-物品」：在 MovieLens 上比较 3883 部电影的评分列向量，找出「被同一批用户喜欢」的邻居电影。Amazon「购买此商品的顾客也购买了」即 ItemCF 的经典产品形态——物品数远小于用户数时，相似度矩阵更小、更稳定、可离线预计算。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "横着比用户，竖着比物品",
+      "body": "UserCF 问：「谁跟我品味像？」ItemCF 问：「跟我看过的电影像的电影有哪些？」矩阵 R 的每一列是物品 i 在所有用户上的评分向量，两列的余弦相似度 sim(i,j) 高，说明 i 和 j 经常被同一批用户以相似强度评价。\n\n这种「共现」信号不依赖物品内容标签，纯从行为中发现关联：《盗梦空间》和《星际穿越》可能因 Nolan 粉丝群重叠而相似，即使类型标签不完全相同。",
+      "diagram": "flowchart LR\n  usercf[\"UserCF: 行向量相似\"] --> swap[\"转置视角\"]\n  swap --> itemcf[\"ItemCF: 列向量相似\"]"
+    },
+    {
+      "step": 2,
+      "title": "物品相似度的计算与归一化",
+      "body": "对物品 i、j，取同时评过两者的用户集合 I_ij，用余弦或调整余弦（减去用户均值）计算列向量相似度。MovieLens 中一部热门片可能与很多片都有弱相似度，实践中常对热门物品做惩罚（如 Amazon 的 IUF 逆用户频率），避免推荐结果总绕著几部大片打转。\n\n相似度矩阵 W 是对称的，可离线算好存盘。3883² ≈ 1500 万对，比 6040² 用户相似度更小；电商场景物品百万、用户亿级时，ItemCF 的存储优势更明显。",
+      "latex": {
+        "title": "物品余弦相似度",
+        "latex": "\\mathrm{sim}(i,j)=\\frac{\\sum_{u\\in U_{ij}} r_{ui}\\,r_{uj}}{\\sqrt{\\sum_{u\\in U_{ij}} r_{ui}^2}\\sqrt{\\sum_{u\\in U_{ij}} r_{uj}^2}}",
+        "explanation": "U_ij 为同时评过 i 和 j 的用户集合。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "用历史物品预测新候选",
+      "body": "用户 u 对物品 i 的预测分，来自 u 已评过的电影集合 I_u 中与 i 最相似的 Top-K 个邻居 j：用 u 对 j 的评分乘以 sim(i,j) 加权求和。已评过的 i 不再推荐（预测时排除 I_u）。\n\n解释性天然强：「因为你给《肖申克的救赎》打了 5 星，而看过该片的人也常给《阿甘正传》高分」。这种一句话解释在电商和流媒体产品里极有价值。",
+      "latex": {
+        "title": "ItemCF 预测",
+        "latex": "\\hat{r}_{ui}=\\frac{\\sum_{j\\in N_K(i)\\cap I_u} \\mathrm{sim}(i,j)\\,r_{uj}}{\\sum_{j\\in N_K(i)\\cap I_u}|\\mathrm{sim}(i,j)|}",
+        "explanation": "N_K(i) 是与 i 最相似的 K 个物品；只取 u 评过的那些做加权。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "为什么 Amazon 更偏爱 ItemCF",
+      "body": "① 物品数 << 用户数：相似度矩阵 W 的规模和更新成本可控，可每晚全量重算。② 物品相似度更稳定：用户兴趣漂移快，但「键盘与鼠标常一起买」这类关联数月有效。③ 在线计算快：用户历史通常只有几十到几百个物品，查表加权即可，无需实时找邻居用户。④ 可解释：产品页展示「买了又买」链路，UserCF 难以对应到具体商品关系。\n\nUserCF 在社交网络、小众社区（用户互动密集）仍有价值；大规模电商、视频召回 Stage-1 更常见 ItemCF 或其矩阵分解升级版。",
+      "diagram": "flowchart TB\n  amazon[\"Amazon: 商品数 ~10⁶\"] --> itemcf[\"ItemCF 矩阵可离线维护\"]\n  netflix[\"早期 Netflix: 用户评电影\"] --> either[\"UserCF / ItemCF 均可\"]\n  itemcf --> stable[\"物品关系更稳定\"]\n  usercf --> drift[\"用户口味变化快\"]"
+    },
+    {
+      "step": 5,
+      "title": "与 UserCF 的对比与选型",
+      "body": "UserCF 发现「小众口味圈子」——两个冷门片爱好者相遇需要用户侧相似度。ItemCF 发现「物品关联规则」，对头部用户和长尾物品都较稳健。\n\n冷启动：新用户对 ItemCF 稍友好（只要有几次点击就能触发物品链），新物品仍需要被一些人交互后才能进入相似度图。两者都不处理纯新用户/新物品，需结合内容或热门策略。\n\n扩展性：ItemCF 相似度矩阵随物品数增长，电商 SKU 虽多但可剪枝 Top-K；UserCF 随用户增长更快失控。"
+    },
+    {
+      "step": 6,
+      "title": "实现：基于物品相似度的预测",
+      "body": "ItemCF 在线阶段对用户 u 的每个未交互物品 i，从 u 的历史里找与 i 最相似的 K 个物品做加权。fit 阶段对 R^T 做行余弦得到物品相似度矩阵。",
+      "code": {
+        "title": "ItemCF 加权预测",
+        "language": "python",
+        "code": "import numpy as np\n\ndef predict_itemcf(user_idx, item_idx, matrix, item_sim, k=5):\n    \"\"\"item_sim[i,j] = 物品 i 与 j 的余弦相似度; matrix 形状 (users, items)\"\"\"\n    rated = np.where(matrix[user_idx] > 0)[0]\n    if item_idx in rated:\n        return matrix[user_idx, item_idx]\n\n    # 在用户已评过的电影中，找与 item_idx 最相似的 top-k\n    sims = item_sim[item_idx, rated]\n    if len(rated) == 0:\n        return 0.0\n    top_local = np.argpartition(-sims, min(k, len(rated) - 1))[:k]\n    neighbors = rated[top_local]\n\n    num, den = 0.0, 0.0\n    for j in neighbors:\n        s = item_sim[item_idx, j]\n        num += s * matrix[user_idx, j]\n        den += abs(s)\n    return num / den if den > 0 else 0.0\n\n# fit: item_sim = cosine_sim_matrix(matrix.T)  # 对列做行余弦",
+        "file_ref": "ml/models/itemcf.py"
+      }
+    }
+  ],
+  "use_cases": [
+    "电影评分推荐",
+    "电商共购",
+    "音乐收听"
+  ],
+  "assumptions": [
+    "用户历史行为反映偏好",
+    "存在可计算的相似用户或物品"
+  ],
+  "formulas": [
+    {
+      "title": "物品相似度",
+      "latex": "\\mathrm{sim}(i,j)=\\frac{\\mathbf{r}_i\\cdot\\mathbf{r}_j}{\\|\\mathbf{r}_i\\|\\,\\|\\mathbf{r}_j\\|}",
+      "explanation": "列向量表示物品，在用户维度上算余弦。"
+    },
+    {
+      "title": "ItemCF 预测",
+      "latex": "\\hat{r}_{ui}=\\frac{\\sum_{j\\in N_K(i)\\cap I_u} \\mathrm{sim}(i,j)\\,r_{uj}}{\\sum_{j\\in N_K(i)\\cap I_u}|\\mathrm{sim}(i,j)|}",
+      "explanation": "用历史高分物品的相似邻居推断新物品偏好。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "横着比用户，竖着比物品",
+      "description": "UserCF 问：「谁跟我品味像？」ItemCF 问：「跟我看过的电影像的电影有哪些？」矩阵 R 的每一列是物品 i 在所有用户上的评分向量，两列的余弦相似度 "
+    },
+    {
+      "id": "2",
+      "label": "物品相似度的计算与归一化",
+      "description": "对物品 i、j，取同时评过两者的用户集合 I_ij，用余弦或调整余弦（减去用户均值）计算列向量相似度。MovieLens 中一部热门片可能与很多片都有弱相似度，"
+    },
+    {
+      "id": "3",
+      "label": "用历史物品预测新候选",
+      "description": "用户 u 对物品 i 的预测分，来自 u 已评过的电影集合 I_u 中与 i 最相似的 Top-K 个邻居 j：用 u 对 j 的评分乘以 sim(i,j) 加"
+    },
+    {
+      "id": "4",
+      "label": "为什么 Amazon 更偏爱 ItemCF",
+      "description": "① 物品数 << 用户数：相似度矩阵 W 的规模和更新成本可控，可每晚全量重算。② 物品相似度更稳定：用户兴趣漂移快，但「键盘与鼠标常一起买」这类关联数月有效。"
+    },
+    {
+      "id": "5",
+      "label": "与 UserCF 的对比与选型",
+      "description": "UserCF 发现「小众口味圈子」——两个冷门片爱好者相遇需要用户侧相似度。ItemCF 发现「物品关联规则」，对头部用户和长尾物品都较稳健。\n\n冷启动：新用户"
+    },
+    {
+      "id": "6",
+      "label": "实现：基于物品相似度的预测",
+      "description": "ItemCF 在线阶段对用户 u 的每个未交互物品 i，从 u 的历史里找与 i 最相似的 K 个物品做加权。fit 阶段对 R^T 做行余弦得到物品相似度矩阵"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph matrix [评分矩阵 R]\n    cols[\"列 = 电影, 行 = 用户\"]\n  end\n  cols --> item_sim[\"物品-物品余弦相似度\"]\n  item_sim --> W[\"相似度矩阵 W, 3883×3883\"]\n  W --> offline[\"离线预计算 + 每日增量\"]\n  subgraph online [在线]\n    hist[\"用户历史高分电影\"] --> nb[\"每部历史的 Top-K 相似片\"]\n    nb --> agg[\"按相似度加权聚合\"]\n    agg --> rec[\"推荐未看过候选\"]\n  end\n  offline --> nb",
+  "code_blocks": [],
+  "related": [
+    "usercf",
+    "funksvd"
+  ],
+  "complexity": "相似度 O(n²) 或采样近似"
+}

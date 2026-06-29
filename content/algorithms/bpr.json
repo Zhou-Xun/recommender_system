@@ -1,0 +1,129 @@
+{
+  "slug": "bpr",
+  "name": "BPR",
+  "name_en": "Bayesian Personalized Ranking",
+  "category": "retrieval",
+  "difficulty": "intermediate",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "implicit"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "成对排序优化隐式反馈。",
+  "intuition": "BPR（Bayesian Personalized Ranking, Rendle et al. 2009）把推荐从「预测星级」转为「排序正确」：对每个用户，交互过的物品应比未交互的得分更高。配合矩阵分解 ŷ_ui = p_u^T q_i 与负采样 SGD，它是隐式反馈时代最经典的 pairwise 学习目标，LightGCN、双塔等模型的训练仍可见其影子。",
+  "overview": "BPR（Bayesian Personalized Ranking, Rendle et al. 2009）把推荐从「预测星级」转为「排序正确」：对每个用户，交互过的物品应比未交互的得分更高。配合矩阵分解 ŷ_ui = p_u^T q_i 与负采样 SGD，它是隐式反馈时代最经典的 pairwise 学习目标，LightGCN、双塔等模型的训练仍可见其影子。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "隐式反馈为什么不能做回归",
+      "body": "点击、购买、观看完成——这些只有「发生过 / 没发生过」，没有 1–5 星。把未交互当成 0 分、交互当成 1 分做平方误差，会制造海量假负例：用户没看某电影，可能是讨厌，也可能根本不知道它的存在。\n\nBPR 换一个问法：不估计绝对偏好，只学习相对顺序——「u 更偏好 i 而非 j」。这与推荐系统最终要「排序展示」的目标一致，AUC、HitRate 等排序指标也因此更相关。"
+    },
+    {
+      "step": 2,
+      "title": "成对偏好与贝叶斯视角",
+      "body": "核心假设：若 u 与 i 有交互而与 j 没有，则 u 偏好 i 胜过 j，记作 i >_u j。对所有三元组 (u,i,j) 其中 i 为正、j 为负，希望得分差 x̂_ui − x̂_uj 越大越好。\n\n用 σ 把差值映射为概率 P(i >_u j) = σ(x̂_ui − x̂_uj)，最大化对数似然等价于最小化 BPR 损失。贝叶斯框架提供正则化先验（L2 对应高斯先验），但工程上直接 SGD 即可。",
+      "latex": {
+        "title": "BPR 目标",
+        "latex": "\\mathrm{BPR}\\text{-}\\mathrm{OPT}:\\;\\max_{\\Theta}\\sum_{(u,i,j)\\in\\mathcal{D}_S}\\ln\\sigma(\\hat{x}_{ui}-\\hat{x}_{uj})-\\lambda\\|\\Theta\\|^2",
+        "explanation": "D_S 为 (用户,正物品,负物品) 三元组采样集；σ 为 sigmoid。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "矩阵分解 + BPR 打分函数",
+      "body": "最常用 x̂_ui = p_u^T q_i，p_u、q_i ∈ R^k 为低秩因子。也可加偏置或非线性 MLP，但线性 MF 已能捕捉主要协同信号。\n\nBPR 不保证 x̂ 可解释为「点击概率」——它只保证相对顺序。与 BCE pointwise（把正样本标 1、负样本标 0）相比，pairwise 对类别不平衡更鲁棒：未交互池远大于正样本，pointwise 易被海量 0 淹没。",
+      "latex": {
+        "title": "MF 打分",
+        "latex": "\\hat{x}_{ui}=\\mathbf{p}_u^\\top\\mathbf{q}_i",
+        "explanation": "用户与物品隐向量内积作为偏好强度。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "负采样：三元组如何构造",
+      "body": "对每个正样本 (u,i)，从未交互集合中随机抽 j 构成 (u,i,j)。均匀负采样实现简单，但常抽到「用户本就不感兴趣」的冷门物品，梯度信号弱。改进包括：按流行度采样（难负例）、within-batch 共享负样本、或两阶段 hard negative mining。\n\nMovieLens 隐式版常把评分≥4 视为正，其余为未观测；一个用户可能有数百正例，每正例配 1–5 个负样本，每 epoch 三元组数以百万计。",
+      "diagram": "flowchart TD\n  pos[\"正例 i: u 看过\"] --> triple[\"三元组 u,i,j\"]\n  pool[\"未交互池\"] --> sample[\"随机抽 j\"]\n  sample --> triple\n  triple --> loss[\"BPR loss\"]"
+    },
+    {
+      "step": 5,
+      "title": "SGD 更新推导",
+      "body": "损失 L = −ln σ(x̂_ui − x̂_uj)。令 d = x̂_ui − x̂_uj，则 ∂L/∂d = −(1 − σ(d))。链式法则得 ∂L/∂p_u = −(1−σ(d))(q_i − q_j)，对 q_i、q_j 类似。每步从三元组采样，同时更新三个向量。\n\n学习率通常 0.01–0.05，L2 正则 0.0001–0.01；k=32~64 在大多数数据集足够。训练至 AUC 收敛或早停。",
+      "latex": {
+        "title": "BPR 梯度（MF）",
+        "latex": "\\frac{\\partial}{\\partial\\mathbf{p}_u}= -(1-\\sigma(\\hat{x}_{ui}-\\hat{x}_{uj}))(\\mathbf{q}_i-\\mathbf{q}_j)",
+        "explanation": "q_i 被拉向 p_u，q_j 被推离 p_u。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "SGD 训练代码片段",
+      "body": "下面是最小可运行的 BPR-SGD 单步：从用户正例集抽 i，负采样 j，更新 p_u、q_i、q_j。生产环境用向量化、Adam 和批量负采样加速。",
+      "code": {
+        "title": "BPR-MF SGD 单步",
+        "language": "python",
+        "code": "import numpy as np\n\ndef sigmoid(x):\n    return 1.0 / (1.0 + np.exp(-x))\n\ndef bpr_sgd_step(u, i, j, P, Q, lr=0.01, reg=0.01):\n    \"\"\"P: (n_users, k), Q: (n_items, k); 正例 i, 负例 j\"\"\"\n    pu, qi, qj = P[u], Q[i], Q[j]\n    x_uij = pu @ qi - pu @ qj\n    grad_common = (1.0 - sigmoid(x_uij))  # -dL/d(x_ui - x_uj)\n\n    P[u]  += lr * (grad_common * (qi - qj) - reg * pu)\n    Q[i]  += lr * (grad_common * pu - reg * qi)\n    Q[j]  += lr * (grad_common * (-pu) - reg * qj)\n\n# 每 epoch: for u in users: for i in pos[u]: j = sample_neg(u); bpr_sgd_step(u,i,j,P,Q)"
+      }
+    }
+  ],
+  "use_cases": [
+    "双塔召回",
+    "向量检索"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "BPR 损失",
+      "latex": "\\mathcal{L}_{\\mathrm{BPR}}=-\\sum_{(u,i,j)}\\ln\\sigma(\\hat{x}_{ui}-\\hat{x}_{uj})+\\lambda\\|\\Theta\\|^2",
+      "explanation": "最大化正样本得分高于负样本的概率。"
+    },
+    {
+      "title": "MF 打分",
+      "latex": "\\hat{x}_{ui}=\\mathbf{p}_u^\\top\\mathbf{q}_i",
+      "explanation": "BPR 与矩阵分解的标准结合。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "隐式反馈为什么不能做回归",
+      "description": "点击、购买、观看完成——这些只有「发生过 / 没发生过」，没有 1–5 星。把未交互当成 0 分、交互当成 1 分做平方误差，会制造海量假负例：用户没看某电影，"
+    },
+    {
+      "id": "2",
+      "label": "成对偏好与贝叶斯视角",
+      "description": "核心假设：若 u 与 i 有交互而与 j 没有，则 u 偏好 i 胜过 j，记作 i >_u j。对所有三元组 (u,i,j) 其中 i 为正、j 为负，希望得"
+    },
+    {
+      "id": "3",
+      "label": "矩阵分解 + BPR 打分函数",
+      "description": "最常用 x̂_ui = p_u^T q_i，p_u、q_i ∈ R^k 为低秩因子。也可加偏置或非线性 MLP，但线性 MF 已能捕捉主要协同信号。\n\nBPR "
+    },
+    {
+      "id": "4",
+      "label": "负采样：三元组如何构造",
+      "description": "对每个正样本 (u,i)，从未交互集合中随机抽 j 构成 (u,i,j)。均匀负采样实现简单，但常抽到「用户本就不感兴趣」的冷门物品，梯度信号弱。改进包括：按流"
+    },
+    {
+      "id": "5",
+      "label": "SGD 更新推导",
+      "description": "损失 L = −ln σ(x̂_ui − x̂_uj)。令 d = x̂_ui − x̂_uj，则 ∂L/∂d = −(1 − σ(d))。链式法则得 ∂L/∂"
+    },
+    {
+      "id": "6",
+      "label": "SGD 训练代码片段",
+      "description": "下面是最小可运行的 BPR-SGD 单步：从用户正例集抽 i，负采样 j，更新 p_u、q_i、q_j。生产环境用向量化、Adam 和批量负采样加速。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  u[user u] --> pos[\"正样本 i ∈ I_u^+\"]\n  u --> neg[\"负样本 j ∉ I_u^+\"]\n  pos --> score_pos[\"x̂_ui = p_u·q_i\"]\n  neg --> score_neg[\"x̂_uj = p_u·q_j\"]\n  score_pos --> diff[\"x̂_ui - x̂_uj\"]\n  score_neg --> diff\n  diff --> sig[\"-ln σ(·)\"]\n  sig --> sgd[\"SGD 更新 p_u, q_i, q_j\"]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

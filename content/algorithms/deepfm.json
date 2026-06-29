@@ -1,0 +1,114 @@
+{
+  "slug": "deepfm",
+  "name": "DeepFM",
+  "name_en": "Deep Factorization Machine",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "deep",
+    "FM"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "FM 低阶 + DNN 高阶并行。",
+  "intuition": "DeepFM 将 FM 的二阶交叉与 DNN 的高阶非线性并行，两路共享同一套 field embedding，端到端 LogLoss 训练，在 Criteo CTR 上成为 FM 之后的标准强化版。",
+  "overview": "DeepFM 将 FM 的二阶交叉与 DNN 的高阶非线性并行，两路共享同一套 field embedding，端到端 LogLoss 训练，在 Criteo CTR 上成为 FM 之后的标准强化版。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "FM 与 DNN 各擅什么",
+      "body": "FM 稳定学习一阶与二阶效应，O(kn) 可扩展，对稀疏 CTR 极友好。DNN 可拟合高阶非线性，但浅层若仅拼接 embedding，交叉信号需很多层才能涌现，数据不足时难训。\n\nDeepFM 动机：FM 分支显式保证二阶；DNN 分支专注三阶及以上；共享 embedding 避免两套表示不一致。"
+    },
+    {
+      "step": 2,
+      "title": "共享 Embedding：一套向量两路用",
+      "body": "每个 field 的每个取值对应 k 维向量 v_i，同时送入 FM 交叉公式与 DNN 拼接输入。相对「FM 与 DNN 各用各的 embedding」，共享减少参数量，且梯度从两路回传共同塑造 v_i。\n\nCriteo 上 k=10–16 常见；高基数 ID 域可用 embedding 哈希或分区。",
+      "latex": {
+        "title": "共享表示",
+        "latex": "\\mathbf{v}_i=\\mathrm{Embed}(i),\\quad y_{\\mathrm{FM}}=f_{\\mathrm{FM}}(\\{\\mathbf{v}_i\\}),\\quad y_{\\mathrm{DNN}}=\\mathrm{MLP}([\\mathbf{v}_1;\\ldots])",
+        "explanation": "同一 v_i 参与 FM 内积与 DNN 输入。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "FM 分量：低阶交叉",
+      "body": "与标准 FM 相同：线性项 w·x 加 0.5·Σ_f[(Σ v_{i,f})²−Σ v_{i,f}²]。one-hot 下仅活跃域参与。FM 输出标量 y_FM（logit 分量，不过 sigmoid）。\n\n相对单独 FM，DeepFM 的 FM 路在联合训练中受 DNN 梯度影响，二阶与高阶可互补而非重复。"
+    },
+    {
+      "step": 4,
+      "title": "Deep 分量：高阶非线性",
+      "body": "所有活跃 field 的 embedding 拼接为长向量，过 2–3 层 FC+ReLU+Dropout，输出 y_DNN。宽度 256–1024 视数据规模而定。\n\n注意：DNN 输入不含手工交叉，依赖 FM 路补足显式二阶，自身学残差中的高阶模式。"
+    },
+    {
+      "step": 5,
+      "title": "联合输出与训练",
+      "body": "ŷ=σ(y_FM + y_DNN + w_0)。单 LogLoss 端到端；优化器常用 Adam；embedding 与 MLP 可用不同学习率。正则：L2 on embedding，Dropout on MLP。\n\nCriteo 公开 benchmark 上 DeepFM 常比 FM AUC 提升明显；训练成本高于 FM 但仍远低于全注意力结构。",
+      "latex": {
+        "title": "DeepFM",
+        "latex": "\\hat{y}=\\sigma\\!\\left(y_{\\mathrm{FM}}+y_{\\mathrm{DNN}}\\right)",
+        "explanation": "两路 logit 相加再过 sigmoid。"
+      },
+      "code": {
+        "title": "DeepFM 前向核心",
+        "language": "python",
+        "file_ref": "ml/models/deepfm.py",
+        "code": "def deepfm_forward(embeddings, linear_part):\n    # embeddings: list of (B, k) 每域一个\n    stack = torch.stack(embeddings, dim=1)  # (B, n_field, k)\n    # FM 二阶\n    sum_sq = stack.sum(dim=1).pow(2).sum(dim=1)\n    sq_sum = stack.pow(2).sum(dim=1).sum(dim=1)\n    fm_second = 0.5 * (sum_sq - sq_sum)\n    # Deep\n    deep_in = stack.view(stack.size(0), -1)\n    deep_out = mlp(deep_in).squeeze(-1)\n    logit = linear_part + fm_second + deep_out\n    return torch.sigmoid(logit)"
+      }
+    },
+    {
+      "step": 6,
+      "title": "与 Wide&Deep、xDeepFM 对比",
+      "body": "Wide&Deep 需人工 Wide 交叉；DeepFM 用 FM 自动二阶，工程更省事。xDeepFM 用 CIN 显式高阶，比 DeepFM 的 MLP 交叉更可控。\n\n选型：数据少先 FM/DeepFM；要强二阶+深度默认 DeepFM；需显式高阶看 xDeepFM/DCN。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "FM 与 DNN 各擅什么",
+      "description": "FM 稳定学习一阶与二阶效应，O(kn) 可扩展，对稀疏 CTR 极友好。DNN 可拟合高阶非线性，但浅层若仅拼接 embedding，交叉信号需很多层才能涌现"
+    },
+    {
+      "id": "2",
+      "label": "共享 Embedding：一套向量两路用",
+      "description": "每个 field 的每个取值对应 k 维向量 v_i，同时送入 FM 交叉公式与 DNN 拼接输入。相对「FM 与 DNN 各用各的 embedding」，共享"
+    },
+    {
+      "id": "3",
+      "label": "FM 分量：低阶交叉",
+      "description": "与标准 FM 相同：线性项 w·x 加 0.5·Σ_f[(Σ v_{i,f})²−Σ v_{i,f}²]。one-hot 下仅活跃域参与。FM 输出标量 y_F"
+    },
+    {
+      "id": "4",
+      "label": "Deep 分量：高阶非线性",
+      "description": "所有活跃 field 的 embedding 拼接为长向量，过 2–3 层 FC+ReLU+Dropout，输出 y_DNN。宽度 256–1024 视数据规模"
+    },
+    {
+      "id": "5",
+      "label": "联合输出与训练",
+      "description": "ŷ=σ(y_FM + y_DNN + w_0)。单 LogLoss 端到端；优化器常用 Adam；embedding 与 MLP 可用不同学习率。正则：L2 o"
+    },
+    {
+      "id": "6",
+      "label": "与 Wide&Deep、xDeepFM 对比",
+      "description": "Wide&Deep 需人工 Wide 交叉；DeepFM 用 FM 自动二阶，工程更省事。xDeepFM 用 CIN 显式高阶，比 DeepFM 的 MLP 交"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  x[稀疏特征域] --> emb[共享 Embedding]\n  emb --> fm[FM 二阶交叉]\n  emb --> dnn[Deep MLP]\n  fm --> add((+))\n  dnn --> add\n  add --> sig[Sigmoid CTR]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

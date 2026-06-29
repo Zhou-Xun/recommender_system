@@ -1,0 +1,114 @@
+{
+  "slug": "hybrid",
+  "name": "Hybrid",
+  "name_en": "Hybrid Recommendation",
+  "category": "baselines",
+  "difficulty": "intermediate",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "ensemble"
+  ],
+  "demo_mode": "concept",
+  "summary": "融合协同过滤与内容推荐。",
+  "intuition": "没有单一模型能同时解决 CF 的用户冷启动、Content 的多样性不足、Bandit 的探索需求。Hybrid 推荐把多路信号按加权、级联或切换策略融合——现代工业推荐系统（多路召回 + 精排 + 重排）本质上就是大规模 hybrid 架构。",
+  "overview": "没有单一模型能同时解决 CF 的用户冷启动、Content 的多样性不足、Bandit 的探索需求。Hybrid 推荐把多路信号按加权、级联或切换策略融合——现代工业推荐系统（多路召回 + 精排 + 重排）本质上就是大规模 hybrid 架构。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "为什么需要融合",
+      "body": "UserCF/ItemCF 依赖交互数据：新用户、新物品表现差。Content-based 不依赖邻居，但推荐同质化、难跨类型发现。Popular 保底但无个性化。\n\nHybrid 的核心动机：各取所长、互补短板。Netflix、YouTube、淘宝的推荐栈从不是「一个模型打天下」，而是多模型协作。",
+      "diagram": "flowchart LR\n  cf[CF: 个性化强] --> gap1[用户/物品冷启动差]\n  cb[Content: 新物品友好] --> gap2[多样性低]\n  hybrid[Hybrid] --> both[互补]"
+    },
+    {
+      "step": 2,
+      "title": "加权融合（Weighted Hybrid）",
+      "body": "对同一候选物品 i，分别用 CF 和内容模型打分 s_CF、 s_content，线性加权得到最终分。α 可人工调参，也可用验证集学习最优权重，甚至让模型自己学 gate。\n\n适用场景：两路分数尺度可比、候选集重叠度高。MovieLens 上常见做法：CF 预测分与 genres 相似度加权。",
+      "latex": {
+        "title": "加权融合",
+        "latex": "\\hat{s}_i=\\alpha\\,s_{\\mathrm{CF}}(u,i)+(1-\\alpha)\\,s_{\\mathrm{content}}(u,i)",
+        "explanation": "α∈[0,1]；α=1 退化为纯 CF，α=0 退化为纯 content。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "级联融合（Cascade Hybrid）",
+      "body": "不是同时打分再合并，而是分阶段：先用快速粗筛模型（如 ItemCF 召回 Top-1000），再用精排模型（DNN/DeepFM）对子集精细打分。每级过滤缩小候选，计算预算可控。\n\n现代系统标准范式：召回（毫秒级，多路并行）→ 粗排 → 精排（百级候选）→ 重排（规则+多样性）。这本身就是级联 hybrid。",
+      "diagram": "flowchart LR\n  pool[百万候选] --> recall[召回 Top-1000]\n  recall --> prerank[粗排 Top-200]\n  prerank --> rank[精排 Top-50]\n  rank --> rerank[重排 Top-10]"
+    },
+    {
+      "step": 4,
+      "title": "切换融合（Switching Hybrid）",
+      "body": "根据上下文选择不同模型，而非混合分数。典型规则：新用户（交互 < 5 次）→ Content/Popular；老用户 → CF/序列模型；新物品 → Content 召回加权。\n\n切换逻辑可用 if-else 规则，也可用 meta-learner 预测「当前该用哪条路」。好处是每路模型可独立优化，不必强行对齐分数尺度。",
+      "diagram": "flowchart TD\n  ctx{用户状态?}\n  ctx -->|新用户| content[Content + Popular]\n  ctx -->|活跃用户| cf[CF + 序列模型]\n  ctx -->|新物品| cb_boost[Content 加权]"
+    },
+    {
+      "step": 5,
+      "title": "特征级融合（Feature-level Hybrid）",
+      "body": "更深层融合：把 CF 隐向量、content embedding、用户统计特征拼成一个大特征向量，输入统一的精排模型（如 Wide&Deep、DeepFM）。模型自己学习各信号的非线性组合，而非人工定 α。\n\n工业界主流：召回多路 → 合并后统一精排。精排模型的输入天然就是 hybrid 特征。",
+      "latex": {
+        "title": "特征拼接",
+        "latex": "\\mathbf{x}_{ui}=\\mathrm{concat}(\\mathbf{p}_u^{\\mathrm{CF}},\\mathbf{c}_i,\\mathbf{h}_u^{\\mathrm{seq}},\\ldots)",
+        "explanation": "多源特征进入同一预测头，由模型学习融合权重。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "现代多阶段 RS 就是 Hybrid",
+      "body": "把上述策略对照真实架构：YouTube 用 DNN 精排 + 多路召回（watch/search）；淘宝用 GBDT+深度模型 + 实时特征。每一层解决不同问题，合在一起就是 hybrid。\n\n设计 hybrid 系统时先问：哪一路解决冷启动？哪一路保证相关性？哪一路负责探索与多样性？再决定加权、级联还是切换——而非盲目堆模型。",
+      "code": {
+        "title": "三种融合策略示意",
+        "language": "python",
+        "code": "def weighted_hybrid(s_cf, s_cb, alpha=0.7):\n    return alpha * s_cf + (1 - alpha) * s_cb\n\ndef cascade_hybrid(candidates, recall_fn, rank_fn, k_recall=1000, k_final=10):\n    shortlist = recall_fn(candidates, k_recall)   # CF 召回\n    return rank_fn(shortlist, k_final)              # DNN 精排\n\ndef switching_hybrid(user, item, s_cf, s_cb, min_interactions=5):\n    if user.n_interactions < min_interactions:\n        return s_cb  # 新用户走 content\n    return s_cf      # 老用户走 CF"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "为什么需要融合",
+      "description": "UserCF/ItemCF 依赖交互数据：新用户、新物品表现差。Content-based 不依赖邻居，但推荐同质化、难跨类型发现。Popular 保底但无个性"
+    },
+    {
+      "id": "2",
+      "label": "加权融合（Weighted Hybrid）",
+      "description": "对同一候选物品 i，分别用 CF 和内容模型打分 s_CF、 s_content，线性加权得到最终分。α 可人工调参，也可用验证集学习最优权重，甚至让模型自己学"
+    },
+    {
+      "id": "3",
+      "label": "级联融合（Cascade Hybrid）",
+      "description": "不是同时打分再合并，而是分阶段：先用快速粗筛模型（如 ItemCF 召回 Top-1000），再用精排模型（DNN/DeepFM）对子集精细打分。每级过滤缩小候"
+    },
+    {
+      "id": "4",
+      "label": "切换融合（Switching Hybrid）",
+      "description": "根据上下文选择不同模型，而非混合分数。典型规则：新用户（交互 < 5 次）→ Content/Popular；老用户 → CF/序列模型；新物品 → Conte"
+    },
+    {
+      "id": "5",
+      "label": "特征级融合（Feature-level Hybrid）",
+      "description": "更深层融合：把 CF 隐向量、content embedding、用户统计特征拼成一个大特征向量，输入统一的精排模型（如 Wide&Deep、DeepFM）。模"
+    },
+    {
+      "id": "6",
+      "label": "现代多阶段 RS 就是 Hybrid",
+      "description": "把上述策略对照真实架构：YouTube 用 DNN 精排 + 多路召回（watch/search）；淘宝用 GBDT+深度模型 + 实时特征。每一层解决不同问题"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph recall [多路召回 = Hybrid 第一层]\n    cf[协同过滤召回]\n    cb[内容召回]\n    hot[热门召回]\n    graph[图/序列召回]\n  end\n  recall --> merge[合并去重]\n  merge --> rank[精排模型]\n  rank --> rerank[重排: MMR/新鲜度/Bandit]\n  rerank --> feed[最终列表]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

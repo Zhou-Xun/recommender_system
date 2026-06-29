@@ -1,0 +1,99 @@
+{
+  "slug": "nfm",
+  "name": "NFM",
+  "name_en": "Neural Factorization Machines",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "deep",
+    "FM"
+  ],
+  "demo_mode": "concept",
+  "summary": "Bi-Interaction + MLP。",
+  "intuition": "Neural Factorization Machines（NFM）将 FM 二阶交叉通过 Bi-Interaction Pooling 压缩为固定长度向量，与一阶项拼接后送入 MLP，在 FM 与 DeepFM 之间取得「交叉向量 + 深度」的平衡。",
+  "overview": "Neural Factorization Machines（NFM）将 FM 二阶交叉通过 Bi-Interaction Pooling 压缩为固定长度向量，与一阶项拼接后送入 MLP，在 FM 与 DeepFM 之间取得「交叉向量 + 深度」的平衡。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "FM 标量 vs 向量：Bi-Interaction 动机",
+      "body": "FM 二阶项输出一个标量 interaction，信息压缩极致。若希望 MLP 在「交叉特征向量」上非线性变换，需要把 pairwise 交叉保留为向量而非立即求和。\n\nBi-Interaction Pooling：对 embedding 做 FM 式 pairwise 乘积再求和，得到 k 维向量 p，每个维度保留 latent 交叉信息。",
+      "latex": {
+        "title": "Bi-Interaction",
+        "latex": "\\mathbf{p}=\\sum_{i=1}^{n}\\sum_{j=i+1}^{n}x_i x_j\\,\\mathbf{v}_i\\odot\\mathbf{v}_j",
+        "explanation": "⊙ 为逐元素乘；p∈R^k 再进 MLP。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "高效计算：与 FM 相同的 trick",
+      "body": "p 可写成 0.5·[(Σ v_i x_i)² − Σ(v_i x_i)²] 的逐元素形式（向量版 FM trick），O(kn) 得到 k 维 p，无需 O(n²) 循环。\n\n得到 p 后与一阶线性项、可选原始 embedding 拼接，作为 MLP 输入。"
+    },
+    {
+      "step": 3,
+      "title": "MLP 学高阶非线性",
+      "body": "MLP 在 p 上学习三阶及以上非线性组合。相对 DeepFM 的 FM 标量支路，NFM 把二阶信息以向量形式交给 MLP，表达更灵活，但失去 FM 支路的「显式标量加性」。\n\n结构：y=σ(MLP([p; 一阶; 可选 concat(emb)]))，单路网络，部署比 DeepFM 简单。"
+    },
+    {
+      "step": 4,
+      "title": "与 DeepFM、PNN 对比",
+      "body": "DeepFM：FM 标量 + DNN 并行。PNN：内积标量拼接 + MLP。NFM：交叉向量 + MLP 单路。\n\n数据中等、想要比 FM 深但不想维护双支路时，NFM 是合理选择；大规模 CTR 竞赛更常见 DeepFM。"
+    },
+    {
+      "step": 5,
+      "title": "Criteo 代码直觉",
+      "body": "embedding k=64 时 p 为 64 维，拼接一阶后 MLP [128,64]。Dropout 0.5 防过拟合。注意 NFM 论文原实现可去掉一阶大权重域的冗余拼接以省参。",
+      "code": {
+        "title": "Bi-Interaction Pooling",
+        "language": "python",
+        "file_ref": "ml/models/nfm.py",
+        "code": "import torch\n\ndef bi_interaction_pooling(stack):\n    # stack: (B, n_field, k)\n    sum_emb = stack.sum(dim=1)\n    sum_sq = (stack ** 2).sum(dim=1)\n    return 0.5 * (sum_emb ** 2 - sum_sq)  # (B, k)"
+      }
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "FM 标量 vs 向量：Bi-Interaction 动机",
+      "description": "FM 二阶项输出一个标量 interaction，信息压缩极致。若希望 MLP 在「交叉特征向量」上非线性变换，需要把 pairwise 交叉保留为向量而非立即"
+    },
+    {
+      "id": "2",
+      "label": "高效计算：与 FM 相同的 trick",
+      "description": "p 可写成 0.5·[(Σ v_i x_i)² − Σ(v_i x_i)²] 的逐元素形式（向量版 FM trick），O(kn) 得到 k 维 p，无需 O("
+    },
+    {
+      "id": "3",
+      "label": "MLP 学高阶非线性",
+      "description": "MLP 在 p 上学习三阶及以上非线性组合。相对 DeepFM 的 FM 标量支路，NFM 把二阶信息以向量形式交给 MLP，表达更灵活，但失去 FM 支路的「"
+    },
+    {
+      "id": "4",
+      "label": "与 DeepFM、PNN 对比",
+      "description": "DeepFM：FM 标量 + DNN 并行。PNN：内积标量拼接 + MLP。NFM：交叉向量 + MLP 单路。\n\n数据中等、想要比 FM 深但不想维护双支路"
+    },
+    {
+      "id": "5",
+      "label": "Criteo 代码直觉",
+      "description": "embedding k=64 时 p 为 64 维，拼接一阶后 MLP [128,64]。Dropout 0.5 防过拟合。注意 NFM 论文原实现可去掉一阶大"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  emb --> bi[Bi-Interaction Pooling]\n  bi --> mlp[MLP]\n  mlp --> ctr",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

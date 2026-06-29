@@ -1,0 +1,105 @@
+{
+  "slug": "ngcf",
+  "name": "NGCF",
+  "name_en": "Neural Graph Collaborative Filtering",
+  "category": "graph",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "GNN"
+  ],
+  "demo_mode": "concept",
+  "summary": "非线性图卷积协同过滤。",
+  "intuition": "NGCF（Neural Graph Collaborative Filtering, Wang et al., 2019）在用户-物品二部交互图上执行多层图卷积：每层从邻居聚合嵌入，经特征变换矩阵 W 与 LeakyReLU 非线性后再传播。它将 GNN 与协同过滤深度融合，是理解后续 LightGCN 为何「做减法」的重要对照。",
+  "overview": "NGCF（Neural Graph Collaborative Filtering, Wang et al., 2019）在用户-物品二部交互图上执行多层图卷积：每层从邻居聚合嵌入，经特征变换矩阵 W 与 LeakyReLU 非线性后再传播。它将 GNN 与协同过滤深度融合，是理解后续 LightGCN 为何「做减法」的重要对照。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "二部图上的协同过滤",
+      "body": "推荐数据天然构成二部图：用户节点与物品节点，边表示点击/评分/购买。协同过滤的直觉是「相似用户喜欢相似物品」——在图结构上即：用户应从其交互过的物品节点接收信号，物品应从交互过的用户节点接收信号，多跳传播可捕捉高阶协同（用户 A 与 B 都喜欢物品 X，则 A、B 间接相似）。\n\nNGCF 将这一直觉形式化为可微的图神经网络：初始嵌入为可学习的 ID embedding，通过多层消息传递逐步精炼，最终用内积预测未观测边的存在概率。",
+      "diagram": "flowchart LR\n  u1[user] --- i1[item]\n  u1 --- i2[item]\n  u2[user] --- i2\n  u2 --- i3[item]"
+    },
+    {
+      "step": 2,
+      "title": "NGCF 消息传递",
+      "body": "第 k 层传播包含两条路径：① 自特征变换 W₁ e^{(k−1)}，保留节点自身信息；② 邻居聚合 ∑_{j∈N} (1/√|N_u||N_j|) · W₂ e_j^{(k−1)}，从邻居接收协同信号。用户与物品交替聚合——用户层聚合物品邻居，物品层聚合用户邻居。\n\n对称归一化系数 1/√|N_u||N_j| 防止高度节点主导消息，与 GCN 中的 D^{-1/2}AD^{-1/2} 一致，保证数值稳定。",
+      "latex": {
+        "title": "NGCF 传播",
+        "latex": "\\mathbf{e}_u^{(k)} = \\mathrm{LeakyReLU}\\!\\left(\\mathbf{W}_1\\mathbf{e}_u^{(k-1)} + \\sum_{i\\in\\mathcal{N}_u}\\frac{1}{\\sqrt{|\\mathcal{N}_u||\\mathcal{N}_i|}}\\mathbf{W}_2\\mathbf{e}_i^{(k-1)}\\right)",
+        "explanation": "W₁、W₂ 为可学习变换矩阵；物品节点有对称公式，从用户邻居聚合。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "非线性与特征变换的作用",
+      "body": "NGCF 借鉴 GCN 设计，在聚合后加入 LeakyReLU 激活和 W₁、W₂ 线性变换，理论上可学习非线性的高阶协同模式。层间可将各层嵌入拼接（concat）后送入预测层，或像 LightGCN 一样加权求和。\n\n训练目标通常为 BPR：正样本边 (u,i⁺) 得分应高于负样本 (u,i⁻)。嵌入维度 k、层数 L、LeakyReLU 负斜率均为超参；层数过深会导致过平滑（over-smoothing），所有节点嵌入趋于相同。"
+    },
+    {
+      "step": 4,
+      "title": "与 LightGCN 的对比",
+      "body": "LightGCN 作者系统消融发现：在推荐二部图上，去掉 W₁、W₂ 和 LeakyReLU 后效果反而更好。原因包括：① 推荐任务本质是线性协同过滤的图扩展，非线性引入过拟合；② 特征变换矩阵增大参数量，稀疏图上难训练；③ 自环项 W₁e 可由层间加权求和隐式表达。\n\nNGCF 仍是重要教学案例：它展示了「如何把 GNN 搬到推荐」的完整范式；LightGCN 则证明「更少往往更好」——理解 NGCF 的每一项被移除的理由，比背公式更有价值。",
+      "diagram": "flowchart LR\n  ngcf[NGCF: W + LeakyReLU] --> heavy[参数多 易过平滑]\n  light[LightGCN: 纯聚合] --> better[推荐任务更优]"
+    },
+    {
+      "step": 5,
+      "title": "内积打分与 BPR 训练",
+      "body": "经 L 层传播并融合各层嵌入后，得到最终用户表示 e_u 与物品表示 e_i，预测得分 ŷ_{ui} = e_uᵀ e_i。BPR 损失 −ln σ(ŷ_{u,i⁺} − ŷ_{u,i⁻}) 在隐式反馈上优化排序。\n\n推理时无需运行 GNN 消息传递——物品嵌入可离线算好存入索引，在线只需查用户嵌入（或实时传播一次）做内积，适合召回+精排架构中的图协同召回通道。",
+      "latex": {
+        "title": "BPR 目标",
+        "latex": "\\max \\sum_{(u,i^+,i^-)} \\ln \\sigma\\!\\left(\\mathbf{e}_u^\\top\\mathbf{e}_{i^+} - \\mathbf{e}_u^\\top\\mathbf{e}_{i^-}\\right)",
+        "explanation": "e_u、e_i 为 NGCF 多层传播后的最终嵌入。"
+      }
+    }
+  ],
+  "use_cases": [
+    "社交/二部图推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "二部图上的协同过滤",
+      "description": "推荐数据天然构成二部图：用户节点与物品节点，边表示点击/评分/购买。协同过滤的直觉是「相似用户喜欢相似物品」——在图结构上即：用户应从其交互过的物品节点接收信号"
+    },
+    {
+      "id": "2",
+      "label": "NGCF 消息传递",
+      "description": "第 k 层传播包含两条路径：① 自特征变换 W₁ e^{(k−1)}，保留节点自身信息；② 邻居聚合 ∑_{j∈N} (1/√|N_u||N_j|) · W₂ "
+    },
+    {
+      "id": "3",
+      "label": "非线性与特征变换的作用",
+      "description": "NGCF 借鉴 GCN 设计，在聚合后加入 LeakyReLU 激活和 W₁、W₂ 线性变换，理论上可学习非线性的高阶协同模式。层间可将各层嵌入拼接（conca"
+    },
+    {
+      "id": "4",
+      "label": "与 LightGCN 的对比",
+      "description": "LightGCN 作者系统消融发现：在推荐二部图上，去掉 W₁、W₂ 和 LeakyReLU 后效果反而更好。原因包括：① 推荐任务本质是线性协同过滤的图扩展，"
+    },
+    {
+      "id": "5",
+      "label": "内积打分与 BPR 训练",
+      "description": "经 L 层传播并融合各层嵌入后，得到最终用户表示 e_u 与物品表示 e_i，预测得分 ŷ_{ui} = e_uᵀ e_i。BPR 损失 −ln σ(ŷ_{u,"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  graph[用户-物品二部图] --> l1[NGCF Layer 1]\n  l1 --> relu1[LeakyReLU + W]\n  relu1 --> l2[NGCF Layer 2]\n  l2 --> concat[层间拼接/求和]\n  concat --> eu[user emb]\n  concat --> ei[item emb]\n  eu --> dot[内积打分]\n  ei --> dot",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/ngcf.py\n# Neural Graph Collaborative Filtering",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

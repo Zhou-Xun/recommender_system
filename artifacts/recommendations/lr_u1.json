@@ -1,0 +1,66 @@
+{
+  "algorithm": "lr",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 315,
+      "title": "Specialist, The (1994)",
+      "score": 0.929028643250388,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 2091,
+      "title": "Return from Witch Mountain (1978)",
+      "score": 0.9114682267481597,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 3213,
+      "title": "Batman: Mask of the Phantasm (1993)",
+      "score": 0.9097391637188752,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 1051,
+      "title": "Trees Lounge (1996)",
+      "score": 0.9019535560209366,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 3142,
+      "title": "U2: Rattle and Hum (1988)",
+      "score": 0.90025894838445,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 3515,
+      "title": "Me Myself I (2000)",
+      "score": 0.8989652781271906,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 1392,
+      "title": "Citizen Ruth (1996)",
+      "score": 0.8978796471315398,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 2306,
+      "title": "Holy Man (1998)",
+      "score": 0.8968229271746512,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 1866,
+      "title": "Big Hit, The (1998)",
+      "score": 0.8961372650462842,
+      "reason": "lr prediction"
+    },
+    {
+      "item_id": 3275,
+      "title": "Boondock Saints, The (1999)",
+      "score": 0.8950641660250467,
+      "reason": "lr prediction"
+    }
+  ]
+}

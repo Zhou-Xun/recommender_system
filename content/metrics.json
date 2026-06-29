@@ -1,0 +1,124 @@
+{
+  "title": "推荐系统评价指标",
+  "introduction": "本教学站的所有算法实验使用统一指标口径。点击指标名可在各算法「效果展示」中对照理解。",
+  "groups": [
+    {
+      "id": "rating",
+      "name": "评分预测指标",
+      "description": "用于显式评分场景（如 1-5 星），衡量预测分数与真实分数的误差。",
+      "metrics": [
+        {
+          "id": "RMSE",
+          "name": "RMSE",
+          "formula": "\\mathrm{RMSE}=\\sqrt{\\frac{1}{|T|}\\sum_{(u,i)\\in T}(\\hat{r}_{ui}-r_{ui})^2}",
+          "intuition": "均方根误差，对大误差更敏感。越小越好。",
+          "when_to_use": "矩阵分解 FunkSVD、评分回归模型"
+        },
+        {
+          "id": "MAE",
+          "name": "MAE",
+          "formula": "\\mathrm{MAE}=\\frac{1}{|T|}\\sum_{(u,i)\\in T}|\\hat{r}_{ui}-r_{ui}|",
+          "intuition": "平均绝对误差，比 RMSE 更稳健。越小越好。",
+          "when_to_use": "与 RMSE 搭配观察模型是否被极端评分拖累"
+        }
+      ]
+    },
+    {
+      "id": "ranking",
+      "name": "Top-K 排序指标",
+      "description": "推荐系统更关心「前 K 个推荐是否命中用户喜欢的物品」，而非每个分数是否精确。",
+      "metrics": [
+        {
+          "id": "Precision@K",
+          "name": "Precision@K",
+          "formula": "\\mathrm{Precision@K}=\\frac{|\\mathrm{Rec}_K(u)\\cap \\mathrm{Rel}(u)|}{K}",
+          "intuition": "推荐列表里有多少是用户真正喜欢的。越高越准。",
+          "when_to_use": "关注推荐列表纯度时"
+        },
+        {
+          "id": "Recall@K",
+          "name": "Recall@K",
+          "formula": "\\mathrm{Recall@K}=\\frac{|\\mathrm{Rec}_K(u)\\cap \\mathrm{Rel}(u)|}{|\\mathrm{Rel}(u)|}",
+          "intuition": "用户喜欢的物品里，有多少被 Top-K 覆盖。越高召回越全。",
+          "when_to_use": "协同过滤、召回模型常用主指标"
+        },
+        {
+          "id": "NDCG@K",
+          "name": "NDCG@K",
+          "formula": "\\mathrm{NDCG@K}=\\frac{\\mathrm{DCG@K}}{\\mathrm{IDCG@K}}",
+          "intuition": "不仅看是否命中，还看命中位置是否靠前。越接近 1 越好。",
+          "when_to_use": "排序质量评估的首选指标之一"
+        },
+        {
+          "id": "Hit@K",
+          "name": "Hit@K",
+          "formula": "\\mathrm{Hit@K}=\\mathbb{1}[|\\mathrm{Rec}_K(u)\\cap \\mathrm{Rel}(u)|>0]",
+          "intuition": "Top-K 里是否至少命中一个相关物品。",
+          "when_to_use": "会话推荐、序列模型论文常见"
+        },
+        {
+          "id": "MRR",
+          "name": "MRR",
+          "formula": "\\mathrm{MRR}=\\frac{1}{|U|}\\sum_u \\frac{1}{\\mathrm{rank}_u}",
+          "intuition": "第一个相关结果出现得有多靠前。",
+          "when_to_use": "用户只关心「第一个点对」的场景"
+        },
+        {
+          "id": "MAP",
+          "name": "MAP",
+          "formula": "\\mathrm{MAP}=\\frac{1}{|U|}\\sum_u \\mathrm{AP}(u)",
+          "intuition": "综合 Precision 与排序位置，对整体排序质量敏感。",
+          "when_to_use": "多相关物品时的排序评估"
+        }
+      ]
+    },
+    {
+      "id": "classification",
+      "name": "CTR / 二分类指标",
+      "description": "广告点击、隐式反馈（点击/未点击）场景使用。",
+      "metrics": [
+        {
+          "id": "AUC",
+          "name": "AUC",
+          "formula": "\\mathrm{AUC}=P(\\hat{y}^+>\\hat{y}^-)",
+          "intuition": "随机正样本得分高于负样本的概率。0.5 为随机，越接近 1 越好。",
+          "when_to_use": "LR、FM、DeepFM、DIN 等 CTR 模型"
+        },
+        {
+          "id": "LogLoss",
+          "name": "LogLoss",
+          "formula": "-\\frac{1}{N}\\sum_i [y_i\\log p_i+(1-y_i)\\log(1-p_i)]",
+          "intuition": "概率校准程度，惩罚过于自信的错判。越小越好。",
+          "when_to_use": "与 AUC 搭配，检查概率是否可用"
+        }
+      ]
+    },
+    {
+      "id": "beyond_accuracy",
+      "name": "非准确率指标",
+      "description": "准确率最高不等于用户体验最好，还需关注多样性、覆盖率等。",
+      "metrics": [
+        {
+          "id": "Coverage",
+          "name": "Item Coverage",
+          "formula": "\\frac{|\\cup_u \\mathrm{Rec}(u)|}{|I|}",
+          "intuition": "有多少物品曾被推荐过。过低说明热门偏置严重。",
+          "when_to_use": "评估长尾曝光"
+        },
+        {
+          "id": "Diversity",
+          "name": "Diversity",
+          "formula": "\\frac{2}{K(K-1)}\\sum_{i<j}(1-\\mathrm{sim}(i,j))",
+          "intuition": "推荐列表内物品彼此差异度。",
+          "when_to_use": "MMR 重排、多样性优化"
+        }
+      ]
+    }
+  ],
+  "eval_protocol": {
+    "dataset": "MovieLens 1M",
+    "split": "按用户留一法：每个用户保留一条评分作测试，其余作训练；Top-K 评估时排除训练集中已交互物品。",
+    "relevant_definition": "评分 >= 4 视为用户喜欢（隐式正样本）",
+    "k": 10
+  }
+}

@@ -1,0 +1,671 @@
+{
+  "algorithms": [
+    {
+      "slug": "usercf",
+      "name": "UserCF",
+      "name_en": "User-based Collaborative Filtering",
+      "category": "collaborative-filtering",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "CF",
+        "memory-based"
+      ],
+      "demo_mode": "live",
+      "summary": "基于用户相似度的协同过滤：找品味相近的邻居，用他们的评分预测你的喜好。"
+    },
+    {
+      "slug": "itemcf",
+      "name": "ItemCF",
+      "name_en": "Item-based Collaborative Filtering",
+      "category": "collaborative-filtering",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "CF",
+        "memory-based"
+      ],
+      "demo_mode": "live",
+      "summary": "基于物品相似度：根据你喜欢的电影，推荐与之相似的其他电影。"
+    },
+    {
+      "slug": "svd",
+      "name": "传统 SVD",
+      "name_en": "Singular Value Decomposition",
+      "category": "matrix-factorization",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "MF",
+        "linear-algebra"
+      ],
+      "demo_mode": "concept",
+      "summary": "经典矩阵分解，要求稠密矩阵，不适合真实推荐稀疏数据。"
+    },
+    {
+      "slug": "funksvd",
+      "name": "FunkSVD / LFM",
+      "name_en": "FunkSVD Latent Factor Model",
+      "category": "matrix-factorization",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "MF",
+        "SGD"
+      ],
+      "demo_mode": "live",
+      "summary": "用 SGD 在稀疏评分上学习隐向量，工业界矩阵分解基石。"
+    },
+    {
+      "slug": "svd-plus-plus",
+      "name": "SVD++",
+      "name_en": "SVD++",
+      "category": "matrix-factorization",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "MF",
+        "implicit"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "在 MF 基础上加入隐式反馈邻居项，兼顾评分与浏览。"
+    },
+    {
+      "slug": "lr",
+      "name": "逻辑回归",
+      "name_en": "Logistic Regression",
+      "category": "ctr-ranking",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m",
+        "criteo"
+      ],
+      "tags": [
+        "CTR",
+        "linear"
+      ],
+      "demo_mode": "live",
+      "summary": "CTR 预估基线：稀疏特征线性加权 + sigmoid。"
+    },
+    {
+      "slug": "poly2",
+      "name": "Poly2",
+      "name_en": "Polynomial Feature Crossing",
+      "category": "feature-crossing",
+      "difficulty": "intermediate",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "crossing"
+      ],
+      "demo_mode": "concept",
+      "summary": "暴力二阶交叉，参数爆炸且无法泛化稀疏组合。"
+    },
+    {
+      "slug": "fm",
+      "name": "FM",
+      "name_en": "Factorization Machines",
+      "category": "feature-crossing",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m",
+        "criteo"
+      ],
+      "tags": [
+        "crossing",
+        "CTR"
+      ],
+      "demo_mode": "live",
+      "summary": "O(kn) 自动二阶特征交叉，CTR 经典模型。"
+    },
+    {
+      "slug": "ffm",
+      "name": "FFM",
+      "name_en": "Field-aware Factorization Machines",
+      "category": "feature-crossing",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "crossing",
+        "field"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "按特征域区分隐向量，交叉更精细。"
+    },
+    {
+      "slug": "neumf",
+      "name": "NeuMF / NCF",
+      "name_en": "Neural Matrix Factorization",
+      "category": "neural-cf",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "deep",
+        "NCF"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "GMF + MLP 双塔，用神经网络替代点积。"
+    },
+    {
+      "slug": "gbdt-lr",
+      "name": "GBDT + LR",
+      "name_en": "GBDT + Logistic Regression",
+      "category": "ctr-ranking",
+      "difficulty": "intermediate",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "CTR",
+        "ensemble"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "GBDT 叶子节点作为组合特征，再训练 LR。"
+    },
+    {
+      "slug": "pnn",
+      "name": "PNN",
+      "name_en": "Product-based Neural Network",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "deep",
+        "product-layer"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "Product 层显式建模特征内积/外积交叉。"
+    },
+    {
+      "slug": "wide-deep",
+      "name": "Wide & Deep",
+      "name_en": "Wide and Deep Learning",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m",
+        "criteo"
+      ],
+      "tags": [
+        "deep"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "Wide 记忆 + Deep 泛化，Google Play 经典架构。"
+    },
+    {
+      "slug": "ftrl",
+      "name": "FTRL",
+      "name_en": "Follow The Regularized Leader",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "online-learning"
+      ],
+      "demo_mode": "concept",
+      "summary": "高维稀疏在线优化，Wide 部分常用。"
+    },
+    {
+      "slug": "dcn",
+      "name": "Deep & Cross / DCN",
+      "name_en": "Deep & Cross Network",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "crossing",
+        "deep"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "Cross Network 自动高阶交叉。"
+    },
+    {
+      "slug": "deepfm",
+      "name": "DeepFM",
+      "name_en": "Deep Factorization Machine",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "deep",
+        "FM"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "FM 低阶 + DNN 高阶并行。"
+    },
+    {
+      "slug": "xdeepfm",
+      "name": "xDeepFM",
+      "name_en": "xDeepFM",
+      "category": "ctr-ranking",
+      "difficulty": "expert",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "deep",
+        "CIN"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "CIN 显式高阶交叉。"
+    },
+    {
+      "slug": "popular",
+      "name": "Popular",
+      "name_en": "Popularity Baseline",
+      "category": "baselines",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "baseline"
+      ],
+      "demo_mode": "live",
+      "summary": "按全局热度排序的基线。"
+    },
+    {
+      "slug": "random",
+      "name": "Random",
+      "name_en": "Random Baseline",
+      "category": "baselines",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "baseline"
+      ],
+      "demo_mode": "live",
+      "summary": "随机推荐基线。"
+    },
+    {
+      "slug": "content-based",
+      "name": "Content-Based",
+      "name_en": "Content-Based Filtering",
+      "category": "baselines",
+      "difficulty": "beginner",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "content"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "基于电影类型等内容特征匹配用户偏好。"
+    },
+    {
+      "slug": "hybrid",
+      "name": "Hybrid",
+      "name_en": "Hybrid Recommendation",
+      "category": "baselines",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "ensemble"
+      ],
+      "demo_mode": "concept",
+      "summary": "融合协同过滤与内容推荐。"
+    },
+    {
+      "slug": "bpr",
+      "name": "BPR",
+      "name_en": "Bayesian Personalized Ranking",
+      "category": "retrieval",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "implicit"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "成对排序优化隐式反馈。"
+    },
+    {
+      "slug": "two-tower",
+      "name": "Two-Tower",
+      "name_en": "Two-Tower DSSM",
+      "category": "retrieval",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "embedding",
+        "ANN"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "双塔召回 + 向量检索。"
+    },
+    {
+      "slug": "ease",
+      "name": "EASE",
+      "name_en": "Embarrassingly Shallow Autoencoders",
+      "category": "retrieval",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "linear"
+      ],
+      "demo_mode": "concept",
+      "summary": "闭式解浅层自编码器召回。"
+    },
+    {
+      "slug": "fpmc",
+      "name": "FPMC",
+      "name_en": "Factorizing Personalized Markov Chains",
+      "category": "sequential",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "sequence"
+      ],
+      "demo_mode": "concept",
+      "summary": "MF + 马尔可夫链序列转移。"
+    },
+    {
+      "slug": "gru4rec",
+      "name": "GRU4Rec",
+      "name_en": "GRU4Rec",
+      "category": "sequential",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "RNN"
+      ],
+      "demo_mode": "concept",
+      "summary": "RNN 会话序列推荐开创工作。"
+    },
+    {
+      "slug": "din",
+      "name": "DIN",
+      "name_en": "Deep Interest Network",
+      "category": "sequential",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m",
+        "criteo"
+      ],
+      "tags": [
+        "attention"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "目标注意力聚合用户历史兴趣。"
+    },
+    {
+      "slug": "dien",
+      "name": "DIEN",
+      "name_en": "Deep Interest Evolution Network",
+      "category": "sequential",
+      "difficulty": "expert",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "attention",
+        "GRU"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "兴趣演化 GRU + 注意力。"
+    },
+    {
+      "slug": "sasrec",
+      "name": "SASRec",
+      "name_en": "Self-Attentive Sequential Recommendation",
+      "category": "sequential",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "transformer"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "Transformer 自注意力序列推荐。"
+    },
+    {
+      "slug": "bert4rec",
+      "name": "BERT4Rec",
+      "name_en": "BERT4Rec",
+      "category": "sequential",
+      "difficulty": "expert",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "transformer"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "双向 Transformer 掩码序列推荐。"
+    },
+    {
+      "slug": "ngcf",
+      "name": "NGCF",
+      "name_en": "Neural Graph Collaborative Filtering",
+      "category": "graph",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "GNN"
+      ],
+      "demo_mode": "concept",
+      "summary": "非线性图卷积协同过滤。"
+    },
+    {
+      "slug": "lightgcn",
+      "name": "LightGCN",
+      "name_en": "LightGCN",
+      "category": "graph",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "GNN"
+      ],
+      "demo_mode": "precomputed",
+      "summary": "简化线性图卷积，工业图推荐常用。"
+    },
+    {
+      "slug": "sr-gnn",
+      "name": "SR-GNN",
+      "name_en": "Session-based GNN",
+      "category": "graph",
+      "difficulty": "expert",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "GNN",
+        "session"
+      ],
+      "demo_mode": "concept",
+      "summary": "会话图神经网络。"
+    },
+    {
+      "slug": "mmr",
+      "name": "MMR 重排",
+      "name_en": "Maximal Marginal Relevance",
+      "category": "reranking",
+      "difficulty": "intermediate",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "diversity"
+      ],
+      "demo_mode": "concept",
+      "summary": "相关性与多样性边际重排。"
+    },
+    {
+      "slug": "freshness-rerank",
+      "name": "新鲜度重排",
+      "name_en": "Freshness Reranking",
+      "category": "reranking",
+      "difficulty": "intermediate",
+      "datasets": [
+        "mind"
+      ],
+      "tags": [
+        "freshness"
+      ],
+      "demo_mode": "concept",
+      "summary": "提升新内容曝光。"
+    },
+    {
+      "slug": "ucb",
+      "name": "UCB",
+      "name_en": "Upper Confidence Bound",
+      "category": "reranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "bandit"
+      ],
+      "demo_mode": "concept",
+      "summary": "多臂老虎机探索-利用。"
+    },
+    {
+      "slug": "thompson-sampling",
+      "name": "Thompson Sampling",
+      "name_en": "Thompson Sampling",
+      "category": "reranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "movielens-1m"
+      ],
+      "tags": [
+        "bandit"
+      ],
+      "demo_mode": "concept",
+      "summary": "贝叶斯采样探索。"
+    },
+    {
+      "slug": "kg-rec",
+      "name": "知识图谱推荐",
+      "name_en": "Knowledge Graph Recommendation",
+      "category": "advanced-topics",
+      "difficulty": "expert",
+      "datasets": [
+        "lastfm"
+      ],
+      "tags": [
+        "KG"
+      ],
+      "demo_mode": "concept",
+      "summary": "利用实体关系增强推荐。"
+    },
+    {
+      "slug": "multimodal-rec",
+      "name": "多模态推荐",
+      "name_en": "Multimodal Recommendation",
+      "category": "advanced-topics",
+      "difficulty": "expert",
+      "datasets": [
+        "amazon-reviews"
+      ],
+      "tags": [
+        "multimodal"
+      ],
+      "demo_mode": "concept",
+      "summary": "融合文本、图像等多模态表示。"
+    },
+    {
+      "slug": "llm-rag-rec",
+      "name": "LLM / RAG 推荐",
+      "name_en": "LLM RAG Recommendation",
+      "category": "advanced-topics",
+      "difficulty": "expert",
+      "datasets": [
+        "mind"
+      ],
+      "tags": [
+        "LLM"
+      ],
+      "demo_mode": "concept",
+      "summary": "大模型 + 检索增强推荐。"
+    },
+    {
+      "slug": "agentic-rs",
+      "name": "Agentic RS",
+      "name_en": "Agentic Recommender Systems",
+      "category": "advanced-topics",
+      "difficulty": "expert",
+      "datasets": [
+        "mind"
+      ],
+      "tags": [
+        "agent"
+      ],
+      "demo_mode": "concept",
+      "summary": "智能体编排的自主推荐系统。"
+    },
+    {
+      "slug": "nfm",
+      "name": "NFM",
+      "name_en": "Neural Factorization Machines",
+      "category": "ctr-ranking",
+      "difficulty": "advanced",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "deep",
+        "FM"
+      ],
+      "demo_mode": "concept",
+      "summary": "Bi-Interaction + MLP。"
+    },
+    {
+      "slug": "autoint",
+      "name": "AutoInt",
+      "name_en": "AutoInt",
+      "category": "ctr-ranking",
+      "difficulty": "expert",
+      "datasets": [
+        "criteo"
+      ],
+      "tags": [
+        "attention"
+      ],
+      "demo_mode": "concept",
+      "summary": "Self-Attention 自动特征交叉。"
+    }
+  ]
+}

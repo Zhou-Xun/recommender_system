@@ -1,0 +1,116 @@
+{
+  "slug": "lr",
+  "name": "逻辑回归",
+  "name_en": "Logistic Regression",
+  "category": "ctr-ranking",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m",
+    "criteo"
+  ],
+  "tags": [
+    "CTR",
+    "linear"
+  ],
+  "demo_mode": "live",
+  "summary": "CTR 预估基线：稀疏特征线性加权 + sigmoid。",
+  "intuition": "逻辑回归是 CTR 预估的工业基线：把用户、物品、上下文等离散特征 one-hot 成稀疏向量，线性加权后过 sigmoid 得到点击概率，用 LogLoss 训练。理解 LR 是掌握 FM、Wide&Deep 等后续模型的前提。",
+  "overview": "逻辑回归是 CTR 预估的工业基线：把用户、物品、上下文等离散特征 one-hot 成稀疏向量，线性加权后过 sigmoid 得到点击概率，用 LogLoss 训练。理解 LR 是掌握 FM、Wide&Deep 等后续模型的前提。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "从评分到点击：CTR 问题定义",
+      "body": "工业推荐里大量场景只有「点击 / 未点击」二值标签，而非 1–5 星评分。Criteo 展示日志中每条样本是一次广告曝光：用户是否点击 banner。MovieLens 教学演示常把 rating≥4 二值化为「喜欢/不喜欢」，把推荐问题转成点击率预估。\n\n目标：给定特征向量 x，预测 P(y=1|x)，即用户点击（或转化）的概率。LR 输出天然落在 (0,1)，可直接当概率用，也便于与业务 ROI 对齐。",
+      "latex": {
+        "title": "CTR 二分类",
+        "latex": "y\\in\\{0,1\\},\\quad \\hat{p}=\\sigma(\\mathbf{w}^\\top\\mathbf{x}+b)",
+        "explanation": "y=1 表示点击；σ 为 sigmoid，把线性分数压到概率区间。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "稀疏特征与 One-Hot 编码",
+      "body": "Criteo 有 39 个类别域（用户 ID、已安装 App、广告位等），每个域可能有百万级取值。不能直接把 ID 当连续数——ID=10001 与 10002 没有大小关系。标准做法：每个特征取值映射到全局词典中的一个维度，样本只在对应位置置 1，其余为 0，得到极度稀疏的 x。\n\nMovieLens 示例：user_id=42 → 第 42 维为 1；item_id= Titanic → 第 |U|+k 维为 1；gender=M → 再占一维。一条样本通常只有几十个非零元素，但向量总长可达千万。LR 的 w 与 x 同维，只更新 x 中非零位置对应的权重，这是稀疏训练能跑通的关键。",
+      "diagram": "flowchart LR\n  raw[\"user=42, item=7, genre=Action\"] --> hash[\"特征哈希 / 词典\"]\n  hash --> sparse[\"x: 仅 3 个位置为 1\"]\n  sparse --> w[\"w: 同维稀疏向量\"]"
+    },
+    {
+      "step": 3,
+      "title": "Sigmoid 与 LogLoss：为什么不用 MSE",
+      "body": "线性回归输出 (−∞,+∞)，无法解释为概率。Sigmoid σ(z)=1/(1+e^{−z}) 把 z 单调映射到 (0,1)。z 很大时 ŷ→1，z 很负时 ŷ→0，中间 S 形过渡。\n\n训练用对数损失（LogLoss / 交叉熵），而非均方误差：−[y log ŷ + (1−y) log(1−ŷ)]。MSE 在 ŷ 接近 0/1 时梯度消失，且对离群点击不鲁棒。LogLoss 的梯度 ∝ (ŷ−y)，正样本被低估时梯度大，推动 w 快速修正——适合点击率通常只有 1%–5% 的极度不平衡场景。",
+      "latex": {
+        "title": "LogLoss",
+        "latex": "\\mathcal{L}=-\\frac{1}{N}\\sum_{i=1}^{N}\\left[y_i\\log\\hat{p}_i+(1-y_i)\\log(1-\\hat{p}_i)\\right]",
+        "explanation": "最小化 LogLoss 等价于极大似然估计 Bernoulli 分布。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "LR 的能力边界：无法自动学交叉",
+      "body": "LR 假设 logit 是特征的线性组合：每个特征独立贡献 log-odds。但 CTR 里大量信号来自组合——「年轻用户 × 游戏类广告」「晚间 × 视频 App」的点击率远高于各自主效应之和。\n\n要捕捉组合，必须人工构造交叉特征 x_i·x_j（或哈希交叉），再让 LR 学 w_ij。Criteo 有 C(39,2) 量级域对，全做显式交叉不现实。这正是 Poly2、FM、GBDT+LR 等模型要解决的问题。先掌握 LR 的线性基线，才能理解后续「自动交叉」的价值。"
+    },
+    {
+      "step": 5,
+      "title": "训练与评估：SGD 与 AUC",
+      "body": "百万维稀疏特征下，批量梯度下降不可行。随机梯度下降（SGD）每次取 mini-batch，只更新 x 中非零维的 w_i：w_i ← w_i − η·(ŷ−y)·x_i。配合 L2 正则防止某些 ID 过拟合。\n\n离线评估：AUC（ROC 曲线下面积）衡量排序能力——随机抽一条正样本和一条负样本，模型给正样本更高分的概率。CTR 场景正样本稀少，AUC 比准确率更有意义。校准（calibration）则检查预测概率是否与实际点击率一致。",
+      "code": {
+        "title": "稀疏 LR 单步 SGD（教学用）",
+        "language": "python",
+        "file_ref": "ml/models/lr.py",
+        "code": "import numpy as np\n\ndef sigmoid(z):\n    return 1.0 / (1.0 + np.exp(-np.clip(z, -30, 30)))\n\n# x: {feature_index: 1.0} 稀疏字典；w 同结构或稠密数组\ndef lr_predict(w, b, x_sparse):\n    z = b + sum(w.get(i, 0.0) * v for i, v in x_sparse.items())\n    return sigmoid(z)\n\ndef lr_sgd_step(w, b, x_sparse, y, lr=0.01, reg=1e-6):\n    p = lr_predict(w, b, x_sparse)\n    err = p - y  # LogLoss 对 logit 的梯度\n    for i, v in x_sparse.items():\n        w[i] = w.get(i, 0.0) - lr * (err * v + reg * w.get(i, 0.0))\n    b -= lr * err\n    return w, b"
+      }
+    },
+    {
+      "step": 6,
+      "title": "工业部署：为何 LR 仍是重要基线",
+      "body": "LR 可解释（看 w_i 正负）、训练快、在线更新成熟（FTRL）。任何新模型上线前都应与 LR 比 AUC 和延迟。Google Play 的 Wide&Deep 保留 Wide 线性通路；Facebook GBDT+LR 第二阶段仍是 LR。\n\n局限：无自动交叉、对罕见组合泛化差。下一章 Poly2 尝试暴力二阶交叉，再下一章 FM 用分解技巧解决参数爆炸——这是 CTR 特征交叉演进的主线。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "从评分到点击：CTR 问题定义",
+      "description": "工业推荐里大量场景只有「点击 / 未点击」二值标签，而非 1–5 星评分。Criteo 展示日志中每条样本是一次广告曝光：用户是否点击 banner。Movie"
+    },
+    {
+      "id": "2",
+      "label": "稀疏特征与 One-Hot 编码",
+      "description": "Criteo 有 39 个类别域（用户 ID、已安装 App、广告位等），每个域可能有百万级取值。不能直接把 ID 当连续数——ID=10001 与 10002"
+    },
+    {
+      "id": "3",
+      "label": "Sigmoid 与 LogLoss：为什么不用 MSE",
+      "description": "线性回归输出 (−∞,+∞)，无法解释为概率。Sigmoid σ(z)=1/(1+e^{−z}) 把 z 单调映射到 (0,1)。z 很大时 ŷ→1，z 很负时"
+    },
+    {
+      "id": "4",
+      "label": "LR 的能力边界：无法自动学交叉",
+      "description": "LR 假设 logit 是特征的线性组合：每个特征独立贡献 log-odds。但 CTR 里大量信号来自组合——「年轻用户 × 游戏类广告」「晚间 × 视频 A"
+    },
+    {
+      "id": "5",
+      "label": "训练与评估：SGD 与 AUC",
+      "description": "百万维稀疏特征下，批量梯度下降不可行。随机梯度下降（SGD）每次取 mini-batch，只更新 x 中非零维的 w_i：w_i ← w_i − η·(ŷ−y)"
+    },
+    {
+      "id": "6",
+      "label": "工业部署：为何 LR 仍是重要基线",
+      "description": "LR 可解释（看 w_i 正负）、训练快、在线更新成熟（FTRL）。任何新模型上线前都应与 LR 比 AUC 和延迟。Google Play 的 Wide&De"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph input [稀疏输入]\n    uid[user_id]\n    iid[item_id]\n    ctx[context: hour/device]\n  end\n  subgraph encode [One-Hot 编码]\n    uid --> x[\"x ∈ R^d, d≈10^7\"]\n    iid --> x\n    ctx --> x\n  end\n  x --> dot[\"w^T x + b\"]\n  dot --> sig[\"σ(·)\"]\n  sig --> p[\"P(click)\"]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

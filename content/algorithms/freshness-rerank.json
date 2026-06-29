@@ -1,0 +1,108 @@
+{
+  "slug": "freshness-rerank",
+  "name": "新鲜度重排",
+  "name_en": "Freshness Reranking",
+  "category": "reranking",
+  "difficulty": "intermediate",
+  "datasets": [
+    "mind"
+  ],
+  "tags": [
+    "freshness"
+  ],
+  "demo_mode": "concept",
+  "summary": "提升新内容曝光。",
+  "intuition": "新闻 feed、短视频流中，三天前的热点文章即使用户未看过，CTR 也远低于刚发布的内容。新鲜度重排在精排分上乘以时间衰减因子，平衡「用户可能喜欢」与「内容是否还有时效价值」。",
+  "overview": "新闻 feed、短视频流中，三天前的热点文章即使用户未看过，CTR 也远低于刚发布的内容。新鲜度重排在精排分上乘以时间衰减因子，平衡「用户可能喜欢」与「内容是否还有时效价值」。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "为什么时间 matters",
+      "body": "电影推荐中，1994 年的《Shawshank》今天仍值得推；但新闻「某公司 Q3 财报」、短视频「今日热梗」48 小时后价值骤降。纯 CTR 模型会反复推历史高热内容，新内容得不到曝光，创作者生态受损。\n\n新鲜度重排是后处理规则，不改精排模型，只在最终排序阶段注入时效偏好。"
+    },
+    {
+      "step": 2,
+      "title": "指数时间衰减",
+      "body": "最常见形式：s' = s · exp(−λ · age)，age 为发布至今的小时/天数，λ 控制衰减速度。λ 越大，老内容惩罚越重；λ=0 退化为纯精排。\n\n也可用电阶跃函数（24 小时内 ×1.5，之后 ×1.0）或分段衰减。指数形式平滑、可微，便于与 learning-to-rank 联合调参。",
+      "latex": {
+        "title": "指数衰减",
+        "latex": "s'(i)=s(i)\\cdot e^{-\\lambda\\cdot\\mathrm{age}(i)},\\quad \\mathrm{age}(i)=t_{\\mathrm{now}}-t_{\\mathrm{publish}}(i)",
+        "explanation": "s(i) 为精排原始分；age 单位需与 λ 匹配（小时或天）。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "新闻推荐场景",
+      "body": "MIND 数据集每条新闻有发布时间。精排模型（如 NRMS、NPA）给出点击概率后，重排阶段对 age > 24h 的内容施加衰减。突发新闻窗口期可临时调低 λ 甚至反向 boost 新文。\n\n需与编辑策略配合：重大事件可能需「置顶」而非衰减；政治/财经类 λ 通常小于娱乐类。",
+      "diagram": "flowchart TD\n  news[新闻候选池] --> rank[精排 CTR]\n  rank --> fresh[\"s' = s × exp(−λ·age)\"]\n  fresh --> feed[信息流 Top-20]"
+    },
+    {
+      "step": 4,
+      "title": "短视频场景",
+      "body": "短视频时效更短：热梗、挑战、BGM 潮流周期以天计。除发布 age 外，还可加入「互动增速」信号——最近 1 小时点赞增速高的新视频额外 boost。\n\n纯 freshness 会推低质新内容；常与质量分、完播率组合：s' = s · freshness(age) · quality_score。"
+    },
+    {
+      "step": 5,
+      "title": "与探索、MMR 的组合",
+      "body": "Freshness 解决「老内容霸榜」；Bandit（UCB/TS）解决「新内容样本不足、CTR 估计不准」；MMR 解决「列表同质化」。三者可串联：精排 → freshness 加权 → MMR 多样化 → Bandit 插槽探索新 item。\n\n工业 feed 的重排层通常是多种规则的加权组合，freshness 是最基础的一维。",
+      "diagram": "flowchart LR\n  rank[精排] --> fresh[新鲜度]\n  fresh --> mmr[MMR]\n  mmr --> bandit[Bandit 探索槽]"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：时间衰减重排",
+      "body": "下面演示对精排分应用指数衰减，观察同一高分新闻在不同 age 下的最终排序变化。",
+      "code": {
+        "title": "新鲜度重排",
+        "language": "python",
+        "code": "import numpy as np\n\ndef freshness_rerank(scores, ages_hours, lam=0.05):\n    \"\"\"scores: 精排分; ages_hours: 发布至今小时数\"\"\"\n    decay = np.exp(-lam * ages_hours)\n    return scores * decay\n\n# 例：精排 0.9 的 48h 旧文 vs 精排 0.7 的 2h 新文\nold = freshness_rerank(np.array([0.9]), np.array([48.0]))[0]  # ≈ 0.9×e^{-2.4}\nnew = freshness_rerank(np.array([0.7]), np.array([2.0]))[0]   # ≈ 0.7×e^{-0.1}\n# 新文可能反超旧文 → 时效性注入成功"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "为什么时间 matters",
+      "description": "电影推荐中，1994 年的《Shawshank》今天仍值得推；但新闻「某公司 Q3 财报」、短视频「今日热梗」48 小时后价值骤降。纯 CTR 模型会反复推历史"
+    },
+    {
+      "id": "2",
+      "label": "指数时间衰减",
+      "description": "最常见形式：s' = s · exp(−λ · age)，age 为发布至今的小时/天数，λ 控制衰减速度。λ 越大，老内容惩罚越重；λ=0 退化为纯精排。\n\n"
+    },
+    {
+      "id": "3",
+      "label": "新闻推荐场景",
+      "description": "MIND 数据集每条新闻有发布时间。精排模型（如 NRMS、NPA）给出点击概率后，重排阶段对 age > 24h 的内容施加衰减。突发新闻窗口期可临时调低 λ"
+    },
+    {
+      "id": "4",
+      "label": "短视频场景",
+      "description": "短视频时效更短：热梗、挑战、BGM 潮流周期以天计。除发布 age 外，还可加入「互动增速」信号——最近 1 小时点赞增速高的新视频额外 boost。\n\n纯 f"
+    },
+    {
+      "id": "5",
+      "label": "与探索、MMR 的组合",
+      "description": "Freshness 解决「老内容霸榜」；Bandit（UCB/TS）解决「新内容样本不足、CTR 估计不准」；MMR 解决「列表同质化」。三者可串联：精排 → "
+    },
+    {
+      "id": "6",
+      "label": "教学演示：时间衰减重排",
+      "description": "下面演示对精排分应用指数衰减，观察同一高分新闻在不同 age 下的最终排序变化。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  score[精排分 s] --> decay[\"× exp(−λ·age)\"]\n  age[发布时长 age] --> decay\n  decay --> rerank[重排后分数 s']",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

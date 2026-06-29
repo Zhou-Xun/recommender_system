@@ -1,0 +1,103 @@
+{
+  "slug": "ftrl",
+  "name": "FTRL",
+  "name_en": "Follow The Regularized Leader",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "online-learning"
+  ],
+  "demo_mode": "concept",
+  "summary": "高维稀疏在线优化，Wide 部分常用。",
+  "intuition": "FTRL-Proximal 是适合高维稀疏 CTR 的在线优化算法：Follow-The-Regularized-Leader 框架 + L1 近端项产生精确稀疏权重，Google Wide&Deep 的 Wide 部分与大量广告 LR 系统采用 FTRL 增量更新。",
+  "overview": "FTRL-Proximal 是适合高维稀疏 CTR 的在线优化算法：Follow-The-Regularized-Leader 框架 + L1 近端项产生精确稀疏权重，Google Wide&Deep 的 Wide 部分与大量广告 LR 系统采用 FTRL 增量更新。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "在线 CTR：流式数据与增量更新",
+      "body": "广告系统每秒百万曝光，样本流式到达，无法反复扫全量 epoch。需要来一条更一条的在线学习，且特征词典动态扩大（新 user_id、新创意）。\n\nSGD 可在线，但难以系统性产生稀疏解——百万维 w 中绝大多数应永久为 0（特征无效）。FTRL 专为「稀疏 + 在线」设计。"
+    },
+    {
+      "step": 2,
+      "title": "L1 稀疏：只要有效特征",
+      "body": "L2 正则使权重小但 rarely 精确为零。L1（λ₁‖w‖₁）促大量 w_i=0，模型只保留对 LogLoss 有贡献的特征——对 Wide 交叉特征尤为重要：有效组合只是海量哈希桶中的一小部分。\n\nFTRL-Proximal 闭式处理 L1，无需次梯度近似，数值稳定。",
+      "latex": {
+        "title": "带 L1 的优化目标",
+        "latex": "\\min_{\\mathbf{w}}\\sum_{t=1}^{T} g_t^\\top \\mathbf{w}+\\frac{\\lambda_2}{2}\\|\\mathbf{w}\\|_2^2+\\lambda_1\\|\\mathbf{w}\\|_1",
+        "explanation": "g_t 为第 t 步次梯度；λ₁ 控制稀疏强度。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Wide 组件：与 Wide&Deep 的关系",
+      "body": "Google 用 FTRL 训练 Wide 通路的线性权重（含手工/哈希交叉）。Deep 通路用批量 Adam 离线训；Wide 在线追新规则。两路 logit 相加的结构不变，优化器分离。\n\nCriteo 离线实验也可用 FTRL 训 LR 基线，观察哪些交叉桶权重非零，指导特征工程。"
+    },
+    {
+      "step": 4,
+      "title": "FTRL 更新规则直觉",
+      "body": "维护累积梯度 z 与二阶矩 n（类似 AdaGrad）。每步用 z 与正则项解近端问题得 w：|z_i|≤λ₁ 时 w_i=0，否则 w_i 与 z_i 符号相反且幅度由 z、n、λ₂ 决定。新特征首次出现时自动从 0 开始积累。\n\n实现需处理浮点与词典外特征；工业系统常配合特征过期淘汰。",
+      "latex": {
+        "title": "FTRL-Proximal 权重（标准形式）",
+        "latex": "w_i=-\\frac{1}{\\lambda_2+\\frac{\\beta+\\sqrt{n_i}}{\\alpha}}\\cdot\\left(\\mathrm{sign}(z_i)\\cdot\\max\\!\\left(|z_i|-\\lambda_1,0\\right)\\right)",
+        "explanation": "z_i 为累积梯度状态；n_i 为累积二阶信息；α,β 为学习率超参。"
+      },
+      "code": {
+        "title": "单特征 FTRL 更新（教学简化）",
+        "language": "python",
+        "file_ref": "ml/models/ftrl.py",
+        "code": "def ftrl_update(w, z, n, gi, alpha=0.1, beta=1.0, l1=1.0, l2=1.0):\n    # gi: 当前样本在该特征上的梯度贡献\n    if i not in z:\n        z[i], n[i], w[i] = 0.0, 0.0, 0.0\n    z[i] += gi\n    n[i] += gi * gi\n    sign = 1 if z[i] > 0 else -1 if z[i] < 0 else 0\n    denom = l2 + (beta + n[i] ** 0.5) / alpha\n    w[i] = -sign * max(abs(z[i]) - l1, 0.0) / denom\n    return w[i]"
+      }
+    },
+    {
+      "step": 5,
+      "title": "与批量 LR、Deep 的选型",
+      "body": "离线百万维 LR：可用 FTRL 或分布式 SGD+L1。在线 Wide：FTRL 仍是经典方案。深度模型一般用 Adam，不用 FTRL。\n\n理解 FTRL 有助于读懂推荐系统「线性记忆层 + 深度泛化层」双优化器部署模式。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "在线 CTR：流式数据与增量更新",
+      "description": "广告系统每秒百万曝光，样本流式到达，无法反复扫全量 epoch。需要来一条更一条的在线学习，且特征词典动态扩大（新 user_id、新创意）。\n\nSGD 可在线"
+    },
+    {
+      "id": "2",
+      "label": "L1 稀疏：只要有效特征",
+      "description": "L2 正则使权重小但 rarely 精确为零。L1（λ₁‖w‖₁）促大量 w_i=0，模型只保留对 LogLoss 有贡献的特征——对 Wide 交叉特征尤为重"
+    },
+    {
+      "id": "3",
+      "label": "Wide 组件：与 Wide&Deep 的关系",
+      "description": "Google 用 FTRL 训练 Wide 通路的线性权重（含手工/哈希交叉）。Deep 通路用批量 Adam 离线训；Wide 在线追新规则。两路 logit"
+    },
+    {
+      "id": "4",
+      "label": "FTRL 更新规则直觉",
+      "description": "维护累积梯度 z 与二阶矩 n（类似 AdaGrad）。每步用 z 与正则项解近端问题得 w：|z_i|≤λ₁ 时 w_i=0，否则 w_i 与 z_i 符号相"
+    },
+    {
+      "id": "5",
+      "label": "与批量 LR、Deep 的选型",
+      "description": "离线百万维 LR：可用 FTRL 或分布式 SGD+L1。在线 Wide：FTRL 仍是经典方案。深度模型一般用 Adam，不用 FTRL。\n\n理解 FTRL "
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  stream[流式样本 x,y] --> grad[计算梯度 g_t]\n  grad --> ftrl[FTRL-Proximal]\n  ftrl --> sparse[\"稀疏 w: 大量 w_i=0\"]\n  sparse --> wide[Wide LR 推理]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

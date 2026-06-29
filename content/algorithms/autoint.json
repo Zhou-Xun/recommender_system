@@ -1,0 +1,98 @@
+{
+  "slug": "autoint",
+  "name": "AutoInt",
+  "name_en": "AutoInt",
+  "category": "ctr-ranking",
+  "difficulty": "expert",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "attention"
+  ],
+  "demo_mode": "concept",
+  "summary": "Self-Attention 自动特征交叉。",
+  "intuition": "AutoInt 将每个 field 的 embedding 视为 Transformer 序列中的一个 token，用 Multi-Head Self-Attention 自动学习特征域之间的交叉权重，无需手工指定交叉对，是注意力机制在 CTR 特征交叉上的代表工作。",
+  "overview": "AutoInt 将每个 field 的 embedding 视为 Transformer 序列中的一个 token，用 Multi-Head Self-Attention 自动学习特征域之间的交叉权重，无需手工指定交叉对，是注意力机制在 CTR 特征交叉上的代表工作。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "特征即序列：Field = Token",
+      "body": "传统 FM 用固定公式交叉所有对；FFM 按 field 分向量。AutoInt 把 m 个 field 的 embedding e₁…e_m 排成序列，长度 m（Criteo m=39），送入 Transformer 编码器。\n\n每个 field 可 attend 到其他所有 field，注意力权重 α_ij 即「域 i 对域 j 的交叉强度」，由数据学习而非人工规则。"
+    },
+    {
+      "step": 2,
+      "title": "Multi-Head Self-Attention 交叉",
+      "body": "对每层：Q=K=V=堆叠的 field embedding，Attention(Q,K,V)=softmax(QK^T/√d)V。多头并行学习多种交叉模式（类似多种 FM 子空间）。\n\n相对 FM 的二阶固定，Attention 可视为「软交叉」：权重随样本变化，同一 field 对不同上下文关注不同对手域。",
+      "latex": {
+        "title": "Self-Attention",
+        "latex": "\\mathrm{Attention}(Q,K,V)=\\mathrm{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V",
+        "explanation": "field 间两两计算注意力，实现数据驱动的特征交叉。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "残差、FFN 与高阶",
+      "body": "每层 Attention 后接残差 + LayerNorm + 前馈 FFN，再残差。堆叠 L 层（2–4 常见）可建模高阶交互：第二层 attention 在已混合表示上再交叉，类似深层交叉网络。\n\n参数量与 m、k、L 成正比；m=39 时远小于 NLP 序列长度，推理可接受。"
+    },
+    {
+      "step": 4,
+      "title": "Pooling 与 CTR 输出",
+      "body": "L 层后对 m 个 field 向量做 mean pooling 或 flatten + MLP，得 logit 过 sigmoid。也可保留 CLS token 式可学习向量聚合。\n\n训练：LogLoss；正则：Dropout on attention；embedding 与 FM 初始化技巧类似。"
+    },
+    {
+      "step": 5,
+      "title": "与 DCN、AutoInt+ 及工业选型",
+      "body": "DCN：显式多项式交叉递推；AutoInt：注意力软交叉，更灵活但可解释性弱。后续 AutoInt+、InterHAt 等改进多头与低秩结构。\n\n工业界：精排候选数百时 AutoInt 可行；超大规模需蒸馏或 hybrid（FM 召回 + AutoInt 精排）。Criteo 上 AutoInt 可略优于 DeepFM，但训练成本更高。",
+      "code": {
+        "title": "单层 Field Attention（示意）",
+        "language": "python",
+        "file_ref": "ml/models/autoint.py",
+        "code": "import torch\nimport torch.nn.functional as F\n\ndef field_attention(embeddings, W_q, W_k, W_v):\n    # embeddings: (B, m, k)\n    Q, K, V = embeddings @ W_q, embeddings @ W_k, embeddings @ W_v\n    scores = torch.matmul(Q, K.transpose(-2, -1)) / (Q.size(-1) ** 0.5)\n    attn = F.softmax(scores, dim=-1)\n    return torch.matmul(attn, V) + embeddings  # 残差"
+      }
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "特征即序列：Field = Token",
+      "description": "传统 FM 用固定公式交叉所有对；FFM 按 field 分向量。AutoInt 把 m 个 field 的 embedding e₁…e_m 排成序列，长度 "
+    },
+    {
+      "id": "2",
+      "label": "Multi-Head Self-Attention 交叉",
+      "description": "对每层：Q=K=V=堆叠的 field embedding，Attention(Q,K,V)=softmax(QK^T/√d)V。多头并行学习多种交叉模式（类似"
+    },
+    {
+      "id": "3",
+      "label": "残差、FFN 与高阶",
+      "description": "每层 Attention 后接残差 + LayerNorm + 前馈 FFN，再残差。堆叠 L 层（2–4 常见）可建模高阶交互：第二层 attention 在"
+    },
+    {
+      "id": "4",
+      "label": "Pooling 与 CTR 输出",
+      "description": "L 层后对 m 个 field 向量做 mean pooling 或 flatten + MLP，得 logit 过 sigmoid。也可保留 CLS toke"
+    },
+    {
+      "id": "5",
+      "label": "与 DCN、AutoInt+ 及工业选型",
+      "description": "DCN：显式多项式交叉递推；AutoInt：注意力软交叉，更灵活但可解释性弱。后续 AutoInt+、InterHAt 等改进多头与低秩结构。\n\n工业界：精排候"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  fields[各域 Embedding] --> mha[Multi-Head Attention ×L]\n  mha --> res[残差 + FFN]\n  res --> pool[Pooling]\n  pool --> ctr[CTR]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

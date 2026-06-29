@@ -1,0 +1,113 @@
+{
+  "slug": "mmr",
+  "name": "MMR 重排",
+  "name_en": "Maximal Marginal Relevance",
+  "category": "reranking",
+  "difficulty": "intermediate",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "diversity"
+  ],
+  "demo_mode": "concept",
+  "summary": "相关性与多样性边际重排。",
+  "intuition": "精排 Top-K 常出现「10 部都是同类型科幻片」——准确但单调。MMR（Maximal Marginal Relevance）在重排阶段贪心选取：每步选「与用户需求相关、但与已选列表差异最大」的电影，用 λ 平衡相关性与多样性。",
+  "overview": "精排 Top-K 常出现「10 部都是同类型科幻片」——准确但单调。MMR（Maximal Marginal Relevance）在重排阶段贪心选取：每步选「与用户需求相关、但与已选列表差异最大」的电影，用 λ 平衡相关性与多样性。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "多样性问题从哪来",
+      "body": "按纯相关性排序时，相似物品分数接近，Top-10 可能全是同一导演、同一类型。用户首屏体验差：缺乏新鲜感，也错过跨类型发现。\n\nMMR 来自信息检索领域的 query 重排，推荐场景把「query」替换为用户 profile 或种子物品，把「文档」替换为候选电影。"
+    },
+    {
+      "step": 2,
+      "title": "MMR 边际准则",
+      "body": "已选集合 S（初始为空）。每步从剩余候选中选 i，最大化：λ·Rel(i) − (1−λ)·max_{j∈S} Sim(i,j)。第一项保证相关；第二项惩罚与已选物品的相似（促进多样）。\n\nλ=1 退化为纯相关性排序；λ=0 只考虑多样性（可能推无关内容）。实践中 λ 常取 0.5–0.8，在准确与多样间折中。",
+      "latex": {
+        "title": "MMR 选择准则",
+        "latex": "\\mathrm{MMR}=\\arg\\max_{i\\notin S}\\left[\\lambda\\,\\mathrm{Rel}(i)-(1-\\lambda)\\max_{j\\in S}\\mathrm{Sim}(i,j)\\right]",
+        "explanation": "Rel 为与用户的关联度（精排分）；Sim 为物品间相似度（类型/embedding）。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "贪心选择流程",
+      "body": "算法贪心、逐槽填充：S ← ∅；重复 K 次：按 MMR 准则选最优 i*，S ← S ∪ {i*}。已选集合逐步扩大，后续选择自动避开与已选相似的内容。\n\n复杂度 O(K·|C|·|S|)，候选 |C| 为百级时可实时运行。非最优（全局多样性最大化是 NP-hard），但工程效果稳定。",
+      "diagram": "flowchart TD\n  S[\"S = ∅\"] --> loop{选满 K 个?}\n  loop -->|否| pick[\"i* = argmax MMR(i)\"]\n  pick --> add[\"S = S ∪ {i*}\"]\n  add --> loop\n  loop -->|是| out[输出 S]"
+    },
+    {
+      "step": 4,
+      "title": "λ 权衡与调参",
+      "body": "λ 过大：列表仍同质化，多样性指标（ILD、Coverage）差。λ 过小：推荐偏离用户兴趣，点击率下降。\n\n调参方法：在验证集上网格搜索 λ，同时监控 Precision@K 与多样性指标。不同场景最优 λ 不同：音乐播放列表可偏低（鼓励探索），电商搜索可偏高（保证相关）。",
+      "latex": {
+        "title": "λ 的两种极端",
+        "latex": "\\lambda=1:\\ \\text{纯精排}\\quad;\\quad \\lambda=0:\\ \\text{纯去重/最大差异}",
+        "explanation": "业务需在 CTR 与多样性 KPI 间找 Pareto 最优点。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "电影推荐示例",
+      "body": "用户 profile 偏向 Sci-Fi。精排 Top-5 全是《Matrix》《Inception》《Interstellar》《Blade Runner》《Arrival》。MMR 第一步仍选分最高的 Inception；第二步 Interstellar 与 Inception 类型重叠高，MMR 惩罚项大，可能改选《The Shawshank Redemption》（Drama，相关度尚可但类型不同）。\n\n最终列表可能是 2 部 Sci-Fi + 1 部 Drama + 1 部 Comedy + 1 部 Documentary——首屏更丰富。",
+      "diagram": "flowchart LR\n  pure[纯精排: 5×Sci-Fi] --> mmr_step[MMR 重排]\n  mmr_step --> mix[\"2 Sci-Fi + Drama + Comedy + Doc\"]"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：MMR 贪心重排",
+      "body": "下面用 genres 余弦相似度作 Sim，精排分作 Rel，演示一步 MMR 如何从 Sci-Fi 列表中选出类型多样的子集。",
+      "code": {
+        "title": "MMR 贪心重排",
+        "language": "python",
+        "code": "import numpy as np\n\ndef mmr_rerank(rel_scores, sim_matrix, k=5, lam=0.7):\n    \"\"\"rel_scores: (n,) 精排分; sim_matrix: (n,n) 物品相似度\"\"\"\n    n = len(rel_scores)\n    selected, remaining = [], set(range(n))\n\n    while len(selected) < k and remaining:\n        best_i, best_score = None, -np.inf\n        for i in remaining:\n            rel = rel_scores[i]\n            div_penalty = max(sim_matrix[i, j] for j in selected) if selected else 0\n            score = lam * rel - (1 - lam) * div_penalty\n            if score > best_score:\n                best_score, best_i = score, i\n        selected.append(best_i)\n        remaining.remove(best_i)\n    return selected\n\n# 5 部 Sci-Fi 精排分接近 → MMR 会逐步选入类型不同的电影"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "多样性问题从哪来",
+      "description": "按纯相关性排序时，相似物品分数接近，Top-10 可能全是同一导演、同一类型。用户首屏体验差：缺乏新鲜感，也错过跨类型发现。\n\nMMR 来自信息检索领域的 qu"
+    },
+    {
+      "id": "2",
+      "label": "MMR 边际准则",
+      "description": "已选集合 S（初始为空）。每步从剩余候选中选 i，最大化：λ·Rel(i) − (1−λ)·max_{j∈S} Sim(i,j)。第一项保证相关；第二项惩罚与已"
+    },
+    {
+      "id": "3",
+      "label": "贪心选择流程",
+      "description": "算法贪心、逐槽填充：S ← ∅；重复 K 次：按 MMR 准则选最优 i*，S ← S ∪ {i*}。已选集合逐步扩大，后续选择自动避开与已选相似的内容。\n\n复"
+    },
+    {
+      "id": "4",
+      "label": "λ 权衡与调参",
+      "description": "λ 过大：列表仍同质化，多样性指标（ILD、Coverage）差。λ 过小：推荐偏离用户兴趣，点击率下降。\n\n调参方法：在验证集上网格搜索 λ，同时监控 Pre"
+    },
+    {
+      "id": "5",
+      "label": "电影推荐示例",
+      "description": "用户 profile 偏向 Sci-Fi。精排 Top-5 全是《Matrix》《Inception》《Interstellar》《Blade Runner》《"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：MMR 贪心重排",
+      "description": "下面用 genres 余弦相似度作 Sim，精排分作 Rel，演示一步 MMR 如何从 Sci-Fi 列表中选出类型多样的子集。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  ranked[精排 Top-100] --> mmr[MMR 贪心重排]\n  mmr --> diverse[多样化 Top-10 列表]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

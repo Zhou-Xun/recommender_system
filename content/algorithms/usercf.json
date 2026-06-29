@@ -1,0 +1,131 @@
+{
+  "slug": "usercf",
+  "name": "UserCF",
+  "name_en": "User-based Collaborative Filtering",
+  "category": "collaborative-filtering",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "CF",
+    "memory-based"
+  ],
+  "demo_mode": "live",
+  "summary": "基于用户相似度的协同过滤：找品味相近的邻居，用他们的评分预测你的喜好。",
+  "intuition": "UserCF（基于用户的协同过滤）在 MovieLens 1M 上把 6040 名用户放进同一「品味空间」：先算用户间余弦相似度，再取 Top-K 邻居对未看电影做加权预测。它是理解协同过滤的经典起点，也直接暴露冷启动与 O(n²) 相似度计算的扩展瓶颈。",
+  "overview": "UserCF（基于用户的协同过滤）在 MovieLens 1M 上把 6040 名用户放进同一「品味空间」：先算用户间余弦相似度，再取 Top-K 邻居对未看电影做加权预测。它是理解协同过滤的经典起点，也直接暴露冷启动与 O(n²) 相似度计算的扩展瓶颈。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "从评分矩阵到「找相似的人」",
+      "body": "UserCF 的核心假设是：口味相似的用户，对同一部电影会给出接近的评分。MovieLens 1M 约有 100 万条 1–5 星评分，铺成 6040×3883 的矩阵后，96% 以上是空白——用户只评过其中一小部分电影。\n\n把每个用户看作一个 3883 维的稀疏向量（只在他评过的维度上有值），UserCF 要做的第一件事就是度量这些向量有多「像」。这不是比较人口统计学标签，而是直接从行为数据里挖掘协同信号：两个用户若对多部共同看过的电影打分模式一致，就认为他们品味接近。",
+      "diagram": "flowchart LR\n  rows[\"R 的每一行 = 一个用户\"] --> vec[\"稀疏评分向量\"]\n  vec --> idea[\"方向越一致 → 品味越近\"]"
+    },
+    {
+      "step": 2,
+      "title": "余弦相似度：为什么用夹角而不是距离",
+      "body": "常用余弦相似度 sim(u,v) = (r_u·r_v) / (‖r_u‖‖r_v‖)，衡量两个评分向量的方向一致性，结果落在 [-1,1]，推荐场景通常只保留正值邻居。\n\n为什么不用欧氏距离？活跃用户评了很多电影，向量模长更大，欧氏距离会被「评分数」主导而非「品味」。余弦只看方向：一个给 4–5 星、另一个给 2–3 星，只要相对高低模式一致，相似度仍然很高。实现时只在共同评过的维度上计算，未评分的 0 不应参与（工业实现会用共现掩码或中心化评分）。",
+      "latex": {
+        "title": "余弦相似度",
+        "latex": "\\mathrm{sim}(u,v)=\\frac{\\sum_{i\\in I_{uv}} r_{ui}\\,r_{vi}}{\\sqrt{\\sum_{i\\in I_{uv}} r_{ui}^2}\\sqrt{\\sum_{i\\in I_{uv}} r_{vi}^2}}",
+        "explanation": "I_uv 是 u 与 v 共同评过的电影集合；只在共现维度上求点积与范数。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Top-K 邻居与加权预测",
+      "body": "对目标用户 u，按相似度降序取 K 个邻居（K=5~50 是常见范围）。K 太小预测方差大；K 太大则引入口味不相关的用户，稀释信号。\n\n对 u 未评过的电影 i，用邻居们对 i 的评分做相似度加权平均：相似度越高，邻居意见权重越大。分母取相似度绝对值之和，防止负相关邻居拉偏预测。若没有任何邻居评过 i，则无法预测，该电影不会出现在推荐列表中。",
+      "latex": {
+        "title": "加权预测公式",
+        "latex": "\\hat{r}_{ui}=\\bar{r}_u+\\frac{\\sum_{v\\in N_K(u)} \\mathrm{sim}(u,v)\\,(r_{vi}-\\bar{r}_v)}{\\sum_{v\\in N_K(u)}|\\mathrm{sim}(u,v)|}",
+        "explanation": "减邻居均值 r̄_v 是均值中心化技巧，减轻「高分党/低分党」系统偏差；简化版可省略偏置项。"
+      },
+      "diagram": "flowchart LR\n  n1[\"邻居 v₁: sim=0.9, r_v₁i=5\"] --> sum[\"加权求和\"]\n  n2[\"邻居 v₂: sim=0.7, r_v₂i=4\"] --> sum\n  sum --> pred[\"r̂_ui ≈ 4.6\"]"
+    },
+    {
+      "step": 4,
+      "title": "冷启动：新用户与新物品",
+      "body": "UserCF 的协同信号完全来自「与其他用户的重叠行为」。新用户只评了 1–2 部电影时，很难找到可靠邻居——共同评过的维度太少，余弦相似度不稳定，预测几乎退化为少数邻居的偶然偏好。\n\n新电影更麻烦：没人评过，任何用户的邻居都无法提供对该片的评分，预测分恒为 0。这就是为什么工业界不会单独部署 UserCF，而是与内容特征、热门召回、矩阵分解等组合。UserCF 适合用户行为丰富、物品_catalog 相对稳定的场景（早期 Netflix、小型社区推荐）。"
+    },
+    {
+      "step": 5,
+      "title": "可扩展性：O(n²) 相似度的代价",
+      "body": "MovieLens 1M 有 6040 用户，两两相似度约 1800 万对，尚可离线全量计算。但淘宝级 10 亿用户时，用户相似度矩阵无法存储也无法每日重算。\n\n常见工程优化：① 只缓存每个用户的 Top-K 邻居而非全矩阵；② 用局部敏感哈希（LSH）或聚类先缩小候选邻居池；③ 限制相似度计算只在「共同交互足够多」的用户对之间进行。即便如此，UserCF 仍不如 ItemCF 或矩阵分解易于扩展——用户增长比物品快得多，而 UserCF 的相似度维度是用户数。",
+      "diagram": "flowchart TD\n  naive[\"朴素: 6040² 对相似度\"] --> ok[\"MovieLens: 可行\"]\n  naive --> bad[\"10⁸ 用户: 不可行\"]\n  bad --> fix[\"Top-K 截断 / LSH / 采样邻居\"]"
+    },
+    {
+      "step": 6,
+      "title": "实现：加权预测核心循环",
+      "body": "下面代码展示 UserCF 预测的核心：对单个 (u,i) 找 Top-K 邻居，累加 sim×rating。生产环境会预计算 sim 矩阵并向量化，但逻辑与此一致。注意跳过 u 已评过的物品，且只统计邻居确实评过 i 的项。",
+      "code": {
+        "title": "UserCF 加权预测（单点）",
+        "language": "python",
+        "code": "import numpy as np\n\ndef predict_usercf(user_idx, item_idx, matrix, sim, k=5):\n    \"\"\"matrix: (n_users, n_items) 评分矩阵; sim: 用户余弦相似度\"\"\"\n    if matrix[user_idx, item_idx] > 0:\n        return matrix[user_idx, item_idx]  # 已评过，无需预测\n\n    sim_row = sim[user_idx].copy()\n    sim_row[user_idx] = 0.0  # 排除自身\n    neighbors = np.argpartition(-sim_row, min(k, len(sim_row) - 1))[:k]\n\n    num, den = 0.0, 0.0\n    for v in neighbors:\n        r_vi = matrix[v, item_idx]\n        if r_vi > 0:  # 邻居评过这部电影\n            s = sim_row[v]\n            num += s * r_vi\n            den += abs(s)\n    return num / den if den > 0 else 0.0\n\n# MovieLens 1M 典型设置: k=5~20, 相似度可离线 _cosine_sim_matrix(matrix)",
+        "file_ref": "ml/models/usercf.py"
+      }
+    }
+  ],
+  "use_cases": [
+    "电影评分推荐",
+    "电商共购",
+    "音乐收听"
+  ],
+  "assumptions": [
+    "用户历史行为反映偏好",
+    "存在可计算的相似用户或物品"
+  ],
+  "formulas": [
+    {
+      "title": "余弦相似度",
+      "latex": "\\mathrm{sim}(u,v)=\\frac{\\mathbf{r}_u\\cdot\\mathbf{r}_v}{\\|\\mathbf{r}_u\\|\\,\\|\\mathbf{r}_v\\|}",
+      "explanation": "用户评分向量的夹角余弦，[0,1] 表示正相关品味。"
+    },
+    {
+      "title": "加权预测",
+      "latex": "\\hat{r}_{ui}=\\frac{\\sum_{v\\in N_K(u)} \\mathrm{sim}(u,v)\\,r_{vi}}{\\sum_{v\\in N_K(u)}|\\mathrm{sim}(u,v)|}",
+      "explanation": "邻居评分的相似度加权平均。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "从评分矩阵到「找相似的人」",
+      "description": "UserCF 的核心假设是：口味相似的用户，对同一部电影会给出接近的评分。MovieLens 1M 约有 100 万条 1–5 星评分，铺成 6040×3883"
+    },
+    {
+      "id": "2",
+      "label": "余弦相似度：为什么用夹角而不是距离",
+      "description": "常用余弦相似度 sim(u,v) = (r_u·r_v) / (‖r_u‖‖r_v‖)，衡量两个评分向量的方向一致性，结果落在 [-1,1]，推荐场景通常只保留"
+    },
+    {
+      "id": "3",
+      "label": "Top-K 邻居与加权预测",
+      "description": "对目标用户 u，按相似度降序取 K 个邻居（K=5~50 是常见范围）。K 太小预测方差大；K 太大则引入口味不相关的用户，稀释信号。\n\n对 u 未评过的电影 "
+    },
+    {
+      "id": "4",
+      "label": "冷启动：新用户与新物品",
+      "description": "UserCF 的协同信号完全来自「与其他用户的重叠行为」。新用户只评了 1–2 部电影时，很难找到可靠邻居——共同评过的维度太少，余弦相似度不稳定，预测几乎退化"
+    },
+    {
+      "id": "5",
+      "label": "可扩展性：O(n²) 相似度的代价",
+      "description": "MovieLens 1M 有 6040 用户，两两相似度约 1800 万对，尚可离线全量计算。但淘宝级 10 亿用户时，用户相似度矩阵无法存储也无法每日重算。\n"
+    },
+    {
+      "id": "6",
+      "label": "实现：加权预测核心循环",
+      "description": "下面代码展示 UserCF 预测的核心：对单个 (u,i) 找 Top-K 邻居，累加 sim×rating。生产环境会预计算 sim 矩阵并向量化，但逻辑与此"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph data [MovieLens 1M]\n    R[\"稀疏 R: 6040×3883, 密度≈4%\"]\n  end\n  subgraph offline [离线]\n    R --> cos[\"行向量余弦相似度\"]\n    cos --> sim[\"用户相似度矩阵\"]\n    sim --> cache[\"缓存 Top-K 邻居\"]\n  end\n  subgraph online [在线预测]\n    u[目标用户 u] --> neigh[\"取 K 个最相似用户\"]\n    neigh --> wavg[\"相似度加权平均邻居评分\"]\n    wavg --> rank[\"未看电影排序 Top-N\"]\n  end\n  cache --> neigh",
+  "code_blocks": [],
+  "related": [
+    "itemcf",
+    "funksvd",
+    "bpr"
+  ],
+  "complexity": "相似度 O(n²) 或采样近似"
+}

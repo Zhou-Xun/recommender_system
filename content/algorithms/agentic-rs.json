@@ -1,0 +1,108 @@
+{
+  "slug": "agentic-rs",
+  "name": "Agentic RS",
+  "name_en": "Agentic Recommender Systems",
+  "category": "advanced-topics",
+  "difficulty": "expert",
+  "datasets": [
+    "mind"
+  ],
+  "tags": [
+    "agent"
+  ],
+  "demo_mode": "concept",
+  "summary": "智能体编排的自主推荐系统。",
+  "intuition": "传统推荐是「特征进、分数出」的单步函数。Agentic RS 把大模型当作 Planner：理解复杂意图、分解子任务、调用召回/搜索/过滤等工具、多步推理后给出推荐——适合「plan 周末约会：晚餐+电影+不要太贵」这类跨域、多约束场景。",
+  "overview": "传统推荐是「特征进、分数出」的单步函数。Agentic RS 把大模型当作 Planner：理解复杂意图、分解子任务、调用召回/搜索/过滤等工具、多步推理后给出推荐——适合「plan 周末约会：晚餐+电影+不要太贵」这类跨域、多约束场景。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "从打分函数到智能体",
+      "body": "传统 RS：fixed pipeline（召回→精排→重排），无法处理「附近 500 元以内、女友喜欢的、今晚能看的 3D 电影」这类复合约束。Agent 把推荐建模为序贯决策：理解意图 → 规划步骤 → 执行工具 → 观察结果 → 修正计划。\n\nLLM 作为 central planner，具备自然语言理解、任务分解、反思能力——这是单步模型不具备的。",
+      "diagram": "flowchart LR\n  fixed[固定 pipeline] --> rigid[难处理复合约束]\n  agent[Agent 动态规划] --> flex[多步推理+工具调用]"
+    },
+    {
+      "step": 2,
+      "title": "Planner：任务分解与规划",
+      "body": "用户输入复杂 query，Planner（LLM）输出 structured plan：Step1 解析约束（价格/位置/偏好）；Step2 调用电影召回 tool；Step3 调用排片 API filter；Step4 调用餐厅搜索 tool；Step5 组合方案并生成解释。\n\nPlan 可 ReAct 风格迭代：Thought → Action(tool call) → Observation → 下一步 Thought。失败时（如无 3D 场次）自动降级或追问用户。",
+      "latex": {
+        "title": "Agent 循环",
+        "latex": "a_t=\\pi(s_t),\\quad s_{t+1}=\\mathcal{T}(s_t,a_t,o_t),\\quad o_t=\\mathrm{Tool}(a_t)",
+        "explanation": "π 为 LLM 策略；s 为状态（对话+中间结果）；o 为工具返回观测。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Tools：召回、搜索、过滤作为工具",
+      "body": "Agent 不自己「猜」推荐，而是调用专业工具：① recall_tool(user_id, category, k=50) → 候选列表；② filter_tool(candidates, constraints) → 过滤后子集；③ search_tool(query) → 外部知识（影评、排片）；④ profile_tool(user_id) → 用户画像。\n\n工具接口即 function calling schema，LLM 选工具+填参数，系统执行后返回 JSON 观测。传统 RS 各模块变成 Agent 的「手脚」。",
+      "diagram": "flowchart TD\n  agent[Agent] --> recall[recall_tool]\n  agent --> filter[filter_tool]\n  agent --> search[search_tool]\n  agent --> profile[profile_tool]\n  recall --> obs[Observation JSON]\n  filter --> obs\n  search --> obs\n  profile --> obs\n  obs --> agent"
+    },
+    {
+      "step": 4,
+      "title": "多步推理与记忆",
+      "body": "复杂推荐需多轮 tool call：先查 profile 发现用户不喜欢 horror → 调 recall 时 exclude horror → 发现候选太少 → 放宽约束或调 hybrid 召回 → 最终组合。\n\nMemory 模块存储：对话历史、中间候选、用户反馈、已排除选项。Planner 每步读取 memory 决定下一步——避免重复推荐已拒绝物品。"
+    },
+    {
+      "step": 5,
+      "title": "人机协同与反思",
+      "body": "用户说「太贵了」→ Agent 更新 budget 约束 → 重新 filter → 返回新列表。用户说「第二个不错但想换菜系」→ Agent 锁定 movie 选择 → 只重搜 restaurant。\n\nReflection：Agent 检查最终方案是否满足所有约束（self-critique prompt），不满足则回退重规划。这比单次精排更贴近真实决策助理。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：ReAct 推荐 Agent 骨架",
+      "body": "下面演示 Planner 循环：LLM 决定调哪个 tool、解析 observation、迭代直到输出最终推荐。",
+      "code": {
+        "title": "Agentic RS ReAct 循环",
+        "language": "python",
+        "code": "TOOLS = {\n    \"recall\": lambda user_id, k=20: [{\"id\": 1, \"title\": \"Inception\"}, ...],\n    \"filter\": lambda items, genre_exclude=[]: [i for i in items if i not in genre_exclude],\n    \"profile\": lambda user_id: {\"likes\": [\"Sci-Fi\"], \"dislikes\": [\"Horror\"]},\n}\n\ndef agentic_recommend(query: str, max_steps=5):\n    state = {\"query\": query, \"candidates\": [], \"messages\": []}\n    for step in range(max_steps):\n        # LLM 决定下一步 action（此处用规则模拟）\n        profile = TOOLS[\"profile\"](\"user_1\")\n        state[\"candidates\"] = TOOLS[\"recall\"](\"user_1\", k=20)\n        state[\"candidates\"] = TOOLS[\"filter\"](\n            state[\"candidates\"], genre_exclude=profile[\"dislikes\"]\n        )\n        # 真实系统: action = llm.plan(state); obs = TOOLS[action.name](**action.args)\n        if state[\"candidates\"]:\n            return state[\"candidates\"][:5]  # 最终推荐\n    return []\n\n# Agent 价值：动态决定调用顺序与参数，非固定 pipeline"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "从打分函数到智能体",
+      "description": "传统 RS：fixed pipeline（召回→精排→重排），无法处理「附近 500 元以内、女友喜欢的、今晚能看的 3D 电影」这类复合约束。Agent 把推"
+    },
+    {
+      "id": "2",
+      "label": "Planner：任务分解与规划",
+      "description": "用户输入复杂 query，Planner（LLM）输出 structured plan：Step1 解析约束（价格/位置/偏好）；Step2 调用电影召回 to"
+    },
+    {
+      "id": "3",
+      "label": "Tools：召回、搜索、过滤作为工具",
+      "description": "Agent 不自己「猜」推荐，而是调用专业工具：① recall_tool(user_id, category, k=50) → 候选列表；② filter_t"
+    },
+    {
+      "id": "4",
+      "label": "多步推理与记忆",
+      "description": "复杂推荐需多轮 tool call：先查 profile 发现用户不喜欢 horror → 调 recall 时 exclude horror → 发现候选太少"
+    },
+    {
+      "id": "5",
+      "label": "人机协同与反思",
+      "description": "用户说「太贵了」→ Agent 更新 budget 约束 → 重新 filter → 返回新列表。用户说「第二个不错但想换菜系」→ Agent 锁定 movie"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：ReAct 推荐 Agent 骨架",
+      "description": "下面演示 Planner 循环：LLM 决定调哪个 tool、解析 observation、迭代直到输出最终推荐。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  user[用户需求] --> planner[Agent Planner LLM]\n  planner --> t1[Tool: 召回服务]\n  planner --> t2[Tool: 过滤器]\n  planner --> t3[Tool: 知识库查询]\n  t1 --> memory[记忆/状态]\n  t2 --> memory\n  t3 --> memory\n  memory --> planner\n  planner --> answer[推荐结果 + 推理链]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

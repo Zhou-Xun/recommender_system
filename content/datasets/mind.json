@@ -1,0 +1,13 @@
+{
+  "slug": "mind",
+  "name": "MIND",
+  "description": "Microsoft 新闻推荐数据集，含新闻正文与用户曝光点击日志。",
+  "source_url": "https://msnews.github.io/",
+  "license_note": "研究用途；用户 ID 已哈希脱敏。",
+  "fields": [
+    {"name": "news_id", "type": "string", "description": "新闻 ID"},
+    {"name": "title", "type": "text", "description": "标题"},
+    {"name": "impression", "type": "sequence", "description": "曝光与点击序列"}
+  ],
+  "applicable_algorithms": ["din", "sasrec", "freshness-rerank", "llm-rag-rec"]
+}

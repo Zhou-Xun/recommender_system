@@ -1,0 +1,124 @@
+{
+  "slug": "gru4rec",
+  "name": "GRU4Rec",
+  "name_en": "GRU4Rec",
+  "category": "sequential",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "RNN"
+  ],
+  "demo_mode": "concept",
+  "summary": "RNN 会话序列推荐开创工作。",
+  "intuition": "GRU4Rec（Hidasi et al., 2016）是会话序列推荐的开创工作：不依赖用户 ID，仅用当前会话内的点击序列，通过 GRU 递推编码兴趣，预测下一物品。面对百万级物品目录，用 Sampled Softmax 或 BPR 替代全库 Softmax，使训练可扩展。",
+  "overview": "GRU4Rec（Hidasi et al., 2016）是会话序列推荐的开创工作：不依赖用户 ID，仅用当前会话内的点击序列，通过 GRU 递推编码兴趣，预测下一物品。面对百万级物品目录，用 Sampled Softmax 或 BPR 替代全库 Softmax，使训练可扩展。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "Session 推荐：匿名用户的下一跳",
+      "body": "电商、新闻 App 中大量用户未登录或 cookie 失效，系统只能看到「当前这一次打开 App 到关闭」之间的行为链，称为 session。Session 推荐的任务是：给定会话内已点击的物品序列 [i₁, i₂, …, iₜ]，预测用户下一步最可能点击 iₜ₊₁。\n\n与需要长期用户画像的个性化推荐不同，GRU4Rec 刻意不建模用户 ID——同一用户不同 session 被当作独立样本。这既是隐私与工程约束下的务实选择，也迫使模型从「局部序列模式」而非「全局口味」中学习信号。",
+      "diagram": "flowchart LR\n  anon[匿名用户] --> s1[Session A: 鞋→袜→包]\n  anon --> s2[Session B: 手机→壳→膜]\n  s1 --> pred[预测下一物品]"
+    },
+    {
+      "step": 2,
+      "title": "物品 Embedding 与序列输入",
+      "body": "每个物品 ID 映射为 d 维可学习向量 eᵢ ∈ ℝᵈ，与 Word2Vec 中词向量类似。会话序列按时间步 t=1,2,…,T 逐步输入模型；第 t 步的输入是用户刚交互的物品 iₜ 的 embedding。\n\n序列长度在实现中通常截断或 padding 到固定上限 L（如 20–50），过长 session 取最近 L 个行为——近期行为对下一跳预测往往更重要。Embedding 矩阵大小为 |I|×d，|I| 为物品总数，是模型主要参数量之一。",
+      "latex": {
+        "title": "物品嵌入",
+        "latex": "\\mathbf{e}_{i_t} = \\mathbf{E}[i_t] \\in \\mathbb{R}^d",
+        "explanation": "E 为物品嵌入查找表，i_t 为第 t 步交互的物品 ID。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "GRU 编码会话兴趣",
+      "body": "GRU（Gated Recurrent Unit）在每一步根据当前物品 embedding 与上一步隐状态 hₜ₋₁ 更新 hₜ。门控机制让模型学会「记住」会话早期的重要兴趣，同时「遗忘」与当前预测无关的噪声点击。\n\n与会话推荐中常用的 mean pooling 不同，GRU 是有序递推的：先点「运动鞋」再点「运动袜」与顺序相反，隐状态轨迹不同。最后一步隐状态 hₜ（或各步隐状态的组合）被视作整个会话的兴趣摘要，用于对候选下一物品打分。",
+      "latex": {
+        "title": "GRU 递推",
+        "latex": "\\mathbf{h}_t = \\mathrm{GRU}(\\mathbf{h}_{t-1}, \\mathbf{e}_{i_t})",
+        "explanation": "h₀ 通常初始化为零向量；h_t 汇聚 t 步之前的全部序列信息。"
+      },
+      "diagram": "flowchart LR\n  e1[e_i1] --> gru1[GRU]\n  gru1 --> h1[h_1]\n  e2[e_i2] --> gru2[GRU]\n  h1 --> gru2\n  gru2 --> h2[h_2]\n  h2 --> ht[h_T 会话表示]"
+    },
+    {
+      "step": 4,
+      "title": "下一物品打分",
+      "body": "训练目标是把真实下一物品 iₜ₊₁ 的得分排在其他物品之前。最直接的做法是用 hₜ 与每个物品 embedding 做内积：s(i) = hₜᵀ eᵢ，再对全库做 Softmax 得到 P(i | session)。但物品库可达百万级，每步对全库算 Softmax 不可行。\n\nGRU4Rec 论文提出两种实用替代：① Top-k 采样 Softmax——每步只从「热门物品 + 真实下一物品」中采样 k 个负样本做归一化；② Session-parallel BPR——从会话中构造 (正, 负) 对，优化 hᵀ(e⁺ − e⁻)。两者都把问题从「百万类分类」降为「可采样的排序学习」。",
+      "latex": {
+        "title": "内积打分",
+        "latex": "s(i) = \\mathbf{h}_t^\\top \\mathbf{e}_i",
+        "explanation": "得分越高表示该物品越可能是下一跳；推理时对全库或召回候选排序。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "Sampled Softmax 与 BPR 损失",
+      "body": "Sampled Softmax 在每一步从物品分布 Q(i) 中采样 k 个负样本，只在 {iₜ₊₁} ∪ negatives 上计算归一化概率。采样分布 Q 通常取物品流行度的 0.75 次幂（与 Word2Vec 负采样类似），既覆盖长尾又不过度偏向超热门。\n\nSession-parallel BPR 则从同一会话中滑动窗口：对每个位置 t，正样本为 iₜ₊₁，负样本从未出现在该 session 中的物品随机抽取。损失 −ln σ(s⁺ − s⁻) 鼓励正样本得分高于负样本。实践中 BPR 往往更稳定，Sampled Softmax 更接近生成式建模。",
+      "latex": {
+        "title": "BPR 损失",
+        "latex": "\\mathcal{L}_{\\mathrm{BPR}} = -\\sum_{(s,i^+,i^-)} \\ln \\sigma\\!\\left(\\mathbf{h}^\\top \\mathbf{e}_{i^+} - \\mathbf{h}^\\top \\mathbf{e}_{i^-}\\right)",
+        "explanation": "s 为会话表示，i⁺ 为真实下一物品，i⁻ 为 session 内未出现的负样本。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "代码：GRU 一步递推与打分",
+      "body": "下面展示 GRU4Rec 的核心计算：逐步摄入物品 embedding，用最后隐状态对候选物品做内积打分。完整训练还需负采样循环与 embedding 更新，此处聚焦前向传播逻辑。",
+      "code": {
+        "title": "GRU4Rec 前向传播（教学用）",
+        "language": "python",
+        "code": "import torch\nimport torch.nn as nn\n\nclass GRU4Rec(nn.Module):\n    def __init__(self, n_items: int, dim: int = 64, hidden: int = 128):\n        super().__init__()\n        self.item_emb = nn.Embedding(n_items, dim, padding_idx=0)\n        self.gru = nn.GRU(dim, hidden, batch_first=True)\n        self.hidden = hidden\n\n    def forward(self, item_seq: torch.Tensor) -> torch.Tensor:\n        # item_seq: (batch, seq_len) 会话内物品 ID\n        x = self.item_emb(item_seq)           # (B, T, dim)\n        out, h = self.gru(x)                  # h: (1, B, hidden)\n        session_repr = h.squeeze(0)           # (B, hidden)\n        return session_repr\n\n    def score_items(self, session_repr, candidate_ids):\n        # 内积打分：session_repr @ E[candidates]^T\n        cand_emb = self.item_emb(candidate_ids)  # (B, K, dim)\n        # 若 hidden != dim，需额外投影层；此处假设已对齐\n        return torch.bmm(cand_emb, session_repr.unsqueeze(-1)).squeeze(-1)"
+      }
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "Session 推荐：匿名用户的下一跳",
+      "description": "电商、新闻 App 中大量用户未登录或 cookie 失效，系统只能看到「当前这一次打开 App 到关闭」之间的行为链，称为 session。Session 推"
+    },
+    {
+      "id": "2",
+      "label": "物品 Embedding 与序列输入",
+      "description": "每个物品 ID 映射为 d 维可学习向量 eᵢ ∈ ℝᵈ，与 Word2Vec 中词向量类似。会话序列按时间步 t=1,2,…,T 逐步输入模型；第 t 步的输"
+    },
+    {
+      "id": "3",
+      "label": "GRU 编码会话兴趣",
+      "description": "GRU（Gated Recurrent Unit）在每一步根据当前物品 embedding 与上一步隐状态 hₜ₋₁ 更新 hₜ。门控机制让模型学会「记住」会话"
+    },
+    {
+      "id": "4",
+      "label": "下一物品打分",
+      "description": "训练目标是把真实下一物品 iₜ₊₁ 的得分排在其他物品之前。最直接的做法是用 hₜ 与每个物品 embedding 做内积：s(i) = hₜᵀ eᵢ，再对全库"
+    },
+    {
+      "id": "5",
+      "label": "Sampled Softmax 与 BPR 损失",
+      "description": "Sampled Softmax 在每一步从物品分布 Q(i) 中采样 k 个负样本，只在 {iₜ₊₁} ∪ negatives 上计算归一化概率。采样分布 Q "
+    },
+    {
+      "id": "6",
+      "label": "代码：GRU 一步递推与打分",
+      "description": "下面展示 GRU4Rec 的核心计算：逐步摄入物品 embedding，用最后隐状态对候选物品做内积打分。完整训练还需负采样循环与 embedding 更新，此"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph session [匿名会话]\n    i1[item_1] --> i2[item_2]\n    i2 --> i3[item_3]\n  end\n  i1 --> emb[Item Embedding]\n  i2 --> emb\n  i3 --> emb\n  emb --> gru[GRU 递推]\n  gru --> h[隐状态 h_t]\n  h --> score[与全库/采样物品打分]\n  score --> next[下一跳预测]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

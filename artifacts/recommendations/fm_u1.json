@@ -1,0 +1,66 @@
+{
+  "algorithm": "fm",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 2194,
+      "title": "Untouchables, The (1987)",
+      "score": 0.999837924171,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 3751,
+      "title": "Chicken Run (2000)",
+      "score": 0.9998378732823642,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 1198,
+      "title": "Raiders of the Lost Ark (1981)",
+      "score": 0.9998378524410921,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 1953,
+      "title": "French Connection, The (1971)",
+      "score": 0.9998376171444423,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 1214,
+      "title": "Alien (1979)",
+      "score": 0.9998376094574366,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 1196,
+      "title": "Star Wars: Episode V - The Empire Strikes Back (1980)",
+      "score": 0.9998370355831371,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 296,
+      "title": "Pulp Fiction (1994)",
+      "score": 0.9998365698661293,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 750,
+      "title": "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb (1963)",
+      "score": 0.9998364897172874,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 3471,
+      "title": "Close Encounters of the Third Kind (1977)",
+      "score": 0.9998363363642947,
+      "reason": "fm prediction"
+    },
+    {
+      "item_id": 1291,
+      "title": "Indiana Jones and the Last Crusade (1989)",
+      "score": 0.9998360928098577,
+      "reason": "fm prediction"
+    }
+  ]
+}

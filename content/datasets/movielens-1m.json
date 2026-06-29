@@ -1,0 +1,13 @@
+{
+  "slug": "movielens-1m",
+  "name": "MovieLens 1M",
+  "description": "GroupLens 官方 100 万评分数据集，含 6,040 用户、3,706 电影、用户画像与电影元数据，是本教学站的主数据集。",
+  "source_url": "https://grouplens.org/datasets/movielens/1m/",
+  "license_note": "学术研究免费使用。运行 python ml/scripts/download_movielens.py 自动下载并导入。",
+  "fields": [
+    {"name": "ratings.dat", "type": "file", "description": "UserID::MovieID::Rating::Timestamp"},
+    {"name": "users.dat", "type": "file", "description": "UserID::Gender::Age::Occupation::Zip"},
+    {"name": "movies.dat", "type": "file", "description": "MovieID::Title::Genres"}
+  ],
+  "applicable_algorithms": ["usercf", "itemcf", "funksvd", "svd-plus-plus", "lr", "fm", "neumf", "wide-deep"]
+}

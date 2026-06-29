@@ -1,0 +1,115 @@
+{
+  "slug": "din",
+  "name": "DIN",
+  "name_en": "Deep Interest Network",
+  "category": "sequential",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m",
+    "criteo"
+  ],
+  "tags": [
+    "attention"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "目标注意力聚合用户历史兴趣。",
+  "intuition": "DIN（Deep Interest Network, Zhou et al., 2018）解决 CTR 预估中「用户兴趣表示」的核心难题：历史行为序列长度可变、兴趣多样，不能把历史简单平均成一个固定向量。DIN 提出局部激活单元（Local Activation Unit）：用候选广告 a 去「激活」历史中与之相关的行为，注意力输入为 [h, a, h−a, h⊙a]，得到随候选变化的兴趣向量。",
+  "overview": "DIN（Deep Interest Network, Zhou et al., 2018）解决 CTR 预估中「用户兴趣表示」的核心难题：历史行为序列长度可变、兴趣多样，不能把历史简单平均成一个固定向量。DIN 提出局部激活单元（Local Activation Unit）：用候选广告 a 去「激活」历史中与之相关的行为，注意力输入为 [h, a, h−a, h⊙a]，得到随候选变化的兴趣向量。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "固定长度兴趣向量的瓶颈",
+      "body": "传统 Deep CTR 模型把用户历史行为 embedding 做 sum/mean pooling，得到一个固定维度的用户兴趣向量 v_U，再与候选物品特征拼接送入 MLP。这隐含假设：用户兴趣可以用一个向量概括，且对所有候选广告相同。\n\n现实中用户兴趣是多峰的：同一用户可能既浏览运动鞋又浏览西装。用一条候选「皮鞋」去预测 CTR 时，应主要关注历史中与皮鞋相关的行为（曾买皮带、皮鞋保养液），而非运动鞋点击。固定 pooling 无法做到「因候选而异」的兴趣提取。",
+      "diagram": "flowchart LR\n  mean[Mean Pooling] --> fixed[固定兴趣向量]\n  fixed --> problem[对所有候选相同]\n  din[DIN 局部激活] --> adaptive[随候选变化]"
+    },
+    {
+      "step": 2,
+      "title": "候选相关的注意力动机",
+      "body": "DIN 的核心思想是：用户兴趣是候选依赖的（candidate-dependent）。给定候选广告 a，从历史行为 {h₁,…,h_K} 中按与 a 的相关性加权聚合，得到 v_U(a) = ∑ αᵢ(a)·hᵢ。权重 αᵢ 不是全局固定的，而是 a 的函数——这就是「局部激活」：只有与当前候选相关的历史才被强烈激活。\n\n这与 attention 机制在机器翻译中的成功一脉相承，但 DIN 的 query 是候选广告而非解码器状态，且应用于用户行为序列这一推荐特有结构。"
+    },
+    {
+      "step": 3,
+      "title": "局部激活单元：[h, a, h−a, h⊙a]",
+      "body": "对每个历史行为 hᵢ，Local Activation Unit 接收四元组拼接向量：[hᵢ, a, hᵢ−a, hᵢ⊙a]，送入小型全连接网络（通常 1–2 层）输出标量 eᵢ，再经 softmax 归一化为注意力权重 αᵢ。\n\n四种特征各有含义：hᵢ 与 a 提供原始表示；hᵢ−a 捕捉差异（「行为与候选有多不同」）；hᵢ⊙a 捕捉相似性（逐维共现强度）。比仅用 hᵢᵀa 点积表达力更强，且 MLP 可学习非线性相关模式。注意 DIN 原文中 eᵢ 不经 softmax 而直接加权（activation 权重），实践中 softmax 也常见。",
+      "latex": {
+        "title": "局部激活权重",
+        "latex": "\\alpha_i = \\frac{\\exp(\\mathrm{MLP}([\\mathbf{h}_i, \\mathbf{a}, \\mathbf{h}_i-\\mathbf{a}, \\mathbf{h}_i \\odot \\mathbf{a}]))}{\\sum_j \\exp(\\mathrm{MLP}(\\cdots))}",
+        "explanation": "[·] 表示拼接；⊙ 为逐元素积；MLP 输出标量注意力 logit。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "加权聚合兴趣向量",
+      "body": "兴趣表示 v_U = ∑ᵢ αᵢ · hᵢ，维度与单个行为 embedding 相同，但内容随候选 a 变化。对候选「运动鞋」，运动鞋相关历史权重大；换成「西装」候选，同一用户的历史权重分布完全不同——实现了一对多兴趣的紧凑表达。\n\n序列过长时（上千次点击），可对权重做 top-k 截断或分桶，工业实现还需考虑在线延迟：每个候选都要重算注意力，因此 DIN 常用于精排阶段而非召回。",
+      "latex": {
+        "title": "兴趣聚合",
+        "latex": "\\mathbf{v}_U(\\mathbf{a}) = \\sum_{i=1}^{K} \\alpha_i(\\mathbf{a}) \\cdot \\mathbf{h}_i",
+        "explanation": "v_U 是候选 a 的函数；K 为历史行为长度（padding 位置权重为 0）。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "与 MLP 联合预测 CTR",
+      "body": "v_U(a) 与用户画像、候选广告特征、上下文特征（时段、设备）等拼接，送入多层全连接网络，输出 sigmoid 点击概率。Wide 部分可保留一阶记忆特征，Deep 部分由 DIN 提供目标感知的兴趣表示。\n\n训练用二元交叉熵，负样本为曝光未点击；需注意样本偏差（只观察到曝光物品的标签）。DIN 在阿里巴巴 display 广告数据集上显著优于固定 pooling 的 Deep 模型，成为工业界注意力 CTR 的标杆。",
+      "diagram": "flowchart LR\n  vu[兴趣向量 v_U] --> concat[特征拼接]\n  other[用户/上下文/候选] --> concat\n  concat --> mlp[Deep MLP]\n  mlp --> pctr[P(click)]"
+    },
+    {
+      "step": 6,
+      "title": "代码：局部激活单元",
+      "body": "下面实现 DIN 的核心：对每条历史行为计算与候选的四元组特征，过小 MLP 得注意力权重，加权求和得到兴趣向量。",
+      "code": {
+        "title": "DIN Local Activation Unit（教学用）",
+        "language": "python",
+        "code": "import torch\nimport torch.nn as nn\n\nclass LocalActivationUnit(nn.Module):\n    def __init__(self, emb_dim: int, hidden: int = 64):\n        super().__init__()\n        # 输入: [h, a, h-a, h*a] -> 4 * emb_dim\n        self.mlp = nn.Sequential(\n            nn.Linear(emb_dim * 4, hidden),\n            nn.PReLU(),\n            nn.Linear(hidden, 1),\n        )\n\n    def forward(self, history: torch.Tensor, candidate: torch.Tensor):\n        # history: (B, K, D), candidate: (B, D)\n        a = candidate.unsqueeze(1).expand_as(history)  # (B, K, D)\n        diff = history - a\n        prod = history * a\n        x = torch.cat([history, a, diff, prod], dim=-1)  # (B, K, 4D)\n        logits = self.mlp(x).squeeze(-1)                  # (B, K)\n        alpha = torch.softmax(logits, dim=-1)\n        interest = torch.sum(alpha.unsqueeze(-1) * history, dim=1)  # (B, D)\n        return interest, alpha\n\n# 使用示例\n# lau = LocalActivationUnit(emb_dim=32)\n# interest, weights = lau(history_emb, cand_emb)"
+      }
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "固定长度兴趣向量的瓶颈",
+      "description": "传统 Deep CTR 模型把用户历史行为 embedding 做 sum/mean pooling，得到一个固定维度的用户兴趣向量 v_U，再与候选物品特征拼"
+    },
+    {
+      "id": "2",
+      "label": "候选相关的注意力动机",
+      "description": "DIN 的核心思想是：用户兴趣是候选依赖的（candidate-dependent）。给定候选广告 a，从历史行为 {h₁,…,h_K} 中按与 a 的相关性加"
+    },
+    {
+      "id": "3",
+      "label": "局部激活单元：[h, a, h−a, h⊙a]",
+      "description": "对每个历史行为 hᵢ，Local Activation Unit 接收四元组拼接向量：[hᵢ, a, hᵢ−a, hᵢ⊙a]，送入小型全连接网络（通常 1–2 "
+    },
+    {
+      "id": "4",
+      "label": "加权聚合兴趣向量",
+      "description": "兴趣表示 v_U = ∑ᵢ αᵢ · hᵢ，维度与单个行为 embedding 相同，但内容随候选 a 变化。对候选「运动鞋」，运动鞋相关历史权重大；换成「西装"
+    },
+    {
+      "id": "5",
+      "label": "与 MLP 联合预测 CTR",
+      "description": "v_U(a) 与用户画像、候选广告特征、上下文特征（时段、设备）等拼接，送入多层全连接网络，输出 sigmoid 点击概率。Wide 部分可保留一阶记忆特征，D"
+    },
+    {
+      "id": "6",
+      "label": "代码：局部激活单元",
+      "description": "下面实现 DIN 的核心：对每条历史行为计算与候选的四元组特征，过小 MLP 得注意力权重，加权求和得到兴趣向量。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph hist [用户历史行为]\n    h1[h_1] \n    h2[h_2]\n    hk[h_K]\n  end\n  cand[候选广告 a] --> lau[Local Activation Unit]\n  h1 --> lau\n  h2 --> lau\n  hk --> lau\n  lau --> pool[\"v_U = Σ α_i h_i\"]\n  pool --> concat[拼接其他特征]\n  concat --> mlp[MLP]\n  mlp --> ctr[P(click)]",
+  "code_blocks": [],
+  "related": [
+    "dien",
+    "sasrec"
+  ],
+  "complexity": "随数据规模增长"
+}

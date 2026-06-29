@@ -1,0 +1,114 @@
+{
+  "slug": "ease",
+  "name": "EASE",
+  "name_en": "Embarrassingly Shallow Autoencoders",
+  "category": "retrieval",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "linear"
+  ],
+  "demo_mode": "concept",
+  "summary": "闭式解浅层自编码器召回。",
+  "intuition": "EASE（Embarrassingly Shallow Autoencoder, Steck 2019）对物品-物品线性自编码器有闭式解：一次矩阵求逆即得权重 W，约束 diag(W)=0 防止平凡恒等映射。在 MovieLens 等稀疏数据上常击败深度模型，是「简单方法未死」的强召回 baseline，但 O(n³) 求逆限制物品规模。",
+  "overview": "EASE（Embarrassingly Shallow Autoencoder, Steck 2019）对物品-物品线性自编码器有闭式解：一次矩阵求逆即得权重 W，约束 diag(W)=0 防止平凡恒等映射。在 MovieLens 等稀疏数据上常击败深度模型，是「简单方法未死」的强召回 baseline，但 O(n³) 求逆限制物品规模。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "浅层自编码器视角",
+      "body": "把每个用户看作二值/计数向量 x_u ∈ R^{|I|}，希望用物品间线性组合重构：x̂_u = x_u W，W ∈ R^{|I|×|I|} 是物品-物品权重矩阵。W_ij 大表示「有 j 的用户往往也有 i」。\n\n目标 min ‖X − XW‖_F² + λ‖W‖_F² 无约束时，W=I 是平凡最优（复制输入）。EASE 加 diag(W)=0 打破这一退化，迫使模型用其他物品预测每一个物品。",
+      "latex": {
+        "title": "EASE 优化问题",
+        "latex": "\\min_{\\mathbf{W}}\\|\\mathbf{X}-\\mathbf{X}\\mathbf{W}\\|_F^2+\\lambda\\|\\mathbf{W}\\|_F^2\\quad\\text{s.t.}\\;\\mathrm{diag}(\\mathbf{W})=\\mathbf{0}",
+        "explanation": "Frobenius 重构误差 + L2 正则，对角为零约束。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "闭式解：为何「令人尴尬地浅」",
+      "body": "带对角约束的岭回归逐列有解析解。令 G = P^T P + λI，其中 P 是归一化后的交互矩阵，则 W = −D^{-1} P^T G^{-1} P，D = diag(λ)。无需 SGD、无需调学习率，numpy 几行即可训练完毕。\n\n「Embarrassingly Shallow」指深度时代仍靠一层线性 + 闭式解就能打榜——提醒研究者强 baseline 不可省略。",
+      "latex": {
+        "title": "闭式解",
+        "latex": "\\mathbf{W}=-\\mathbf{D}^{-1}\\mathbf{P}^\\top\\!\\left(\\mathbf{P}^\\top\\mathbf{P}+\\lambda\\mathbf{I}\\right)^{-1}\\mathbf{P},\\quad \\mathbf{D}=\\mathrm{diag}(\\lambda)",
+        "explanation": "P 为归一化交互矩阵；实际实现会对角置零再缩放。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "对角约束的必要性",
+      "body": "若无 diag(W)=0，最优 W 趋向单位阵：物品 i 用自己预测自己，召回指标虚高但无泛化。置零后，预测物品 i 只能依赖用户历史中的其他物品 j≠i，与 ItemCF  spirit 一致但全局最优。\n\n实现上先按公式算 W，再把对角线手动设为 0（闭式解已内嵌约束，不同论文写法略有差异，核心是禁止自环）。"
+    },
+    {
+      "step": 4,
+      "title": "何时有效、何时失效",
+      "body": "有效：物品数 n 在 10⁴~10⁵ 量级（MovieLens、Amazon 子集），交互稀疏、线性共现信号强。无效：n>10⁶ 时 G 求逆 O(n³) 不可行；强非线性、序列依赖、多模态场景下被深度模型超越。\n\n工业界常把 EASE 作离线 benchmark：新模型若跑不过 EASE，需重新审视复杂度是否值得。",
+      "diagram": "flowchart TD\n  small[\"物品 ~10⁴: EASE 极强\"] --> ok[\"闭式解可行\"]\n  large[\"物品 >10⁶\"] --> bad[\"求逆爆炸\"]\n  bad --> approx[\"EASE^r 近似 / ItemCF 替代\"]"
+    },
+    {
+      "step": 5,
+      "title": "NumPy 风格实现",
+      "body": "下面代码展示 EASE 核心：构造 G = P^T P + λI，求逆得 W，对角置零。预测时对用户历史向量左乘 W，屏蔽已交互物品后取 Top-K。",
+      "code": {
+        "title": "EASE 闭式解（NumPy）",
+        "language": "python",
+        "code": "import numpy as np\n\ndef fit_ease(X, lam=100.0):\n    \"\"\"X: (n_users, n_items) 交互矩阵，可为 0/1 或计数\"\"\"\n    # 列 L2 归一化（按物品）\n    norms = np.linalg.norm(X, axis=0, keepdims=True)\n    norms = np.where(norms == 0, 1.0, norms)\n    P = X / norms\n\n    G = P.T @ P + lam * np.eye(P.shape[1])\n    G_inv = np.linalg.inv(G)\n    W = -np.diag(1.0 / lam) @ P.T @ G_inv @ P\n    np.fill_diagonal(W, 0.0)  # 强制 diag(W)=0\n    return W\n\ndef recommend_ease(x_u, W, top_k=10):\n    \"\"\"x_u: 用户历史向量; 返回 Top-K 物品索引\"\"\"\n    scores = x_u @ W\n    scores[x_u > 0] = -np.inf  # 已交互不推荐\n    return np.argpartition(-scores, top_k)[:top_k]"
+      }
+    }
+  ],
+  "use_cases": [
+    "双塔召回",
+    "向量检索"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "EASE 目标",
+      "latex": "\\min_{\\mathbf{W}}\\|\\mathbf{X}-\\mathbf{X}\\mathbf{W}\\|_F^2+\\lambda\\|\\mathbf{W}\\|_F^2\\;\\;\\text{s.t.}\\;\\mathrm{diag}(\\mathbf{W})=\\mathbf{0}",
+      "explanation": "线性自编码 + 对角零约束。"
+    },
+    {
+      "title": "闭式解",
+      "latex": "\\mathbf{W}=-\\mathbf{D}^{-1}\\mathbf{P}^\\top\\!\\left(\\mathbf{P}^\\top\\mathbf{P}+\\lambda\\mathbf{I}\\right)^{-1}\\mathbf{P}",
+      "explanation": "一次矩阵求逆即完成训练。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "浅层自编码器视角",
+      "description": "把每个用户看作二值/计数向量 x_u ∈ R^{|I|}，希望用物品间线性组合重构：x̂_u = x_u W，W ∈ R^{|I|×|I|} 是物品-物品权重矩"
+    },
+    {
+      "id": "2",
+      "label": "闭式解：为何「令人尴尬地浅」",
+      "description": "带对角约束的岭回归逐列有解析解。令 G = P^T P + λI，其中 P 是归一化后的交互矩阵，则 W = −D^{-1} P^T G^{-1} P，D = "
+    },
+    {
+      "id": "3",
+      "label": "对角约束的必要性",
+      "description": "若无 diag(W)=0，最优 W 趋向单位阵：物品 i 用自己预测自己，召回指标虚高但无泛化。置零后，预测物品 i 只能依赖用户历史中的其他物品 j≠i，与 "
+    },
+    {
+      "id": "4",
+      "label": "何时有效、何时失效",
+      "description": "有效：物品数 n 在 10⁴~10⁵ 量级（MovieLens、Amazon 子集），交互稀疏、线性共现信号强。无效：n>10⁶ 时 G 求逆 O(n³) 不可"
+    },
+    {
+      "id": "5",
+      "label": "NumPy 风格实现",
+      "description": "下面代码展示 EASE 核心：构造 G = P^T P + λI，求逆得 W，对角置零。预测时对用户历史向量左乘 W，屏蔽已交互物品后取 Top-K。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  X[\"用户-物品交互矩阵 X\"] --> norm[\"行 L2 归一化得 P\"]\n  P --> gram[\"G = P^T P + λI\"]\n  gram --> inv[\"求逆\"]\n  inv --> W[\"W = -D^{-1} P^T G^{-1} P, D=diag(λ)\"]\n  W --> zero[\"强制 diag(W)=0\"]\n  zero --> rec[\"推荐: x̂_u = x_u W\"]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

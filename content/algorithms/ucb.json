@@ -1,0 +1,108 @@
+{
+  "slug": "ucb",
+  "name": "UCB",
+  "name_en": "Upper Confidence Bound",
+  "category": "reranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "bandit"
+  ],
+  "demo_mode": "concept",
+  "summary": "多臂老虎机探索-利用。",
+  "intuition": "推荐系统面临永恒的探索-利用困境：只推已知高 CTR 物品学不到新片潜力；随机探索又损失短期收益。UCB（Upper Confidence Bound）多臂老虎机为每条臂（物品/类别）计算「均值 + 探索奖励」，理论上有 O(log T) 遗憾界，常用于新物品冷启动曝光。",
+  "overview": "推荐系统面临永恒的探索-利用困境：只推已知高 CTR 物品学不到新片潜力；随机探索又损失短期收益。UCB（Upper Confidence Bound）多臂老虎机为每条臂（物品/类别）计算「均值 + 探索奖励」，理论上有 O(log T) 遗憾界，常用于新物品冷启动曝光。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "多臂老虎机框架",
+      "body": "K 条臂，每轮选一条展示，观测 reward（点击=1，未点击=0）。目标：最大化累计 reward，等价于最小化 regret（与始终选最优臂的差距）。\n\n推荐映射：每条臂 = 一个待曝光物品（或类目）；每轮 = 一个推荐槽位；reward = 用户是否点击。",
+      "diagram": "flowchart LR\n  t[时刻 t] --> select[选臂 a]\n  select --> show[展示物品 a]\n  show --> reward[观测 click / no-click]\n  reward --> update[更新臂 a 统计]"
+    },
+    {
+      "step": 2,
+      "title": "UCB1 公式与探索 bonus",
+      "body": "对臂 a，维护被拉次数 n_a 和平均 reward μ̂_a。UCB1 选 argmax μ̂_a + c·√(ln t / n_a)。第二项是探索 bonus：n_a 越小，bonus 越大，鼓励尝试曝光少的臂。\n\nc 是探索系数（通常取 √2），控制探索激进程度。t 为总轮数，保证 bonus 随时间缓慢增长。",
+      "latex": {
+        "title": "UCB1 选臂",
+        "latex": "a_t=\\arg\\max_a\\left[\\hat{\\mu}_a+c\\sqrt{\\frac{\\ln t}{n_a(t)}}\\right]",
+        "explanation": "μ̂_a 为经验 CTR；第二项为置信上界 bonus，样本越少 bonus 越大。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "直觉：为什么 bonus 有效",
+      "body": "热门物品 n_a 很大，bonus ≈ 0，UCB ≈ μ̂——走利用。新物品 n_a=0 或很小，bonus 巨大，即使 μ̂ 尚不确定也会被选中——走探索。随着曝光增加，μ̂ 收敛，bonus 缩小，自然从探索转向利用。\n\n这比 ε-greedy（以 ε 概率随机）更智能：探索集中在「不确定」的臂上，而非盲目随机。"
+    },
+    {
+      "step": 4,
+      "title": "推荐中的冷启动物品",
+      "body": "新上架电影/商品 CTR 估计不准（样本=0）。UCB 给新 item 高 bonus，保证最低曝光量以收集反馈。可与精排结合：只在 Top-M 候选内跑 UCB，或给新 item 单独开「探索槽」。\n\n注意：物品数以百万计时，臂太多——常按类目/聚类聚合为 K 条臂，或对 Top 召回子集做 bandit。",
+      "diagram": "flowchart TD\n  new_item[新物品 n_a≈0] --> high_bonus[高探索 bonus]\n  hot_item[热门 n_a 大] --> low_bonus[bonus≈0]\n  high_bonus --> explore[获得曝光机会]\n  hot_item --> exploit[按 CTR 利用]"
+    },
+    {
+      "step": 5,
+      "title": "局限与上下文扩展",
+      "body": "标准 UCB 假设各臂 reward 分布固定、独立——忽略用户差异。真实推荐需 Contextual Bandit（LinUCB、Neural Bandit）：bonus 依赖用户特征。\n\n非平稳场景（CTR 随时间漂移）需 sliding window 或 discount UCB。UCB 选臂是确定性的（给定统计），不如 Thompson Sampling 平滑。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：UCB1 选臂",
+      "body": "下面实现 UCB1，演示 3 个物品（2 个老物品 + 1 个新物品）在有限样本下如何选择。",
+      "code": {
+        "title": "UCB1 多臂老虎机",
+        "language": "python",
+        "code": "import numpy as np\n\nclass UCB1:\n    def __init__(self, n_arms, c=1.414):\n        self.n_arms = n_arms\n        self.c = c\n        self.counts = np.zeros(n_arms)\n        self.values = np.zeros(n_arms)  # 累计 reward\n        self.t = 0\n\n    def select(self):\n        self.t += 1\n        for a in range(self.n_arms):\n            if self.counts[a] == 0:\n                return a  # 未试过的臂优先\n        ucb = self.values / self.counts + self.c * np.sqrt(\n            np.log(self.t) / self.counts\n        )\n        return int(np.argmax(ucb))\n\n    def update(self, arm, reward):\n        self.counts[arm] += 1\n        self.values[arm] += reward\n\n# 新物品 arm=2 因 n_a 小会获得高 bonus → 早期被频繁探索"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "多臂老虎机框架",
+      "description": "K 条臂，每轮选一条展示，观测 reward（点击=1，未点击=0）。目标：最大化累计 reward，等价于最小化 regret（与始终选最优臂的差距）。\n\n推"
+    },
+    {
+      "id": "2",
+      "label": "UCB1 公式与探索 bonus",
+      "description": "对臂 a，维护被拉次数 n_a 和平均 reward μ̂_a。UCB1 选 argmax μ̂_a + c·√(ln t / n_a)。第二项是探索 bonu"
+    },
+    {
+      "id": "3",
+      "label": "直觉：为什么 bonus 有效",
+      "description": "热门物品 n_a 很大，bonus ≈ 0，UCB ≈ μ̂——走利用。新物品 n_a=0 或很小，bonus 巨大，即使 μ̂ 尚不确定也会被选中——走探索。"
+    },
+    {
+      "id": "4",
+      "label": "推荐中的冷启动物品",
+      "description": "新上架电影/商品 CTR 估计不准（样本=0）。UCB 给新 item 高 bonus，保证最低曝光量以收集反馈。可与精排结合：只在 Top-M 候选内跑 UC"
+    },
+    {
+      "id": "5",
+      "label": "局限与上下文扩展",
+      "description": "标准 UCB 假设各臂 reward 分布固定、独立——忽略用户差异。真实推荐需 Contextual Bandit（LinUCB、Neural Bandit）"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：UCB1 选臂",
+      "description": "下面实现 UCB1，演示 3 个物品（2 个老物品 + 1 个新物品）在有限样本下如何选择。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TD\n  arms[每条臂 = 物品/类目] --> stats[\"维护 n_a, μ̂_a\"]\n  stats --> ucb[\"UCB = μ̂ + c√(ln t / n_a)\"]\n  ucb --> pick[选最大臂展示]\n  pick --> update[观测点击 → 更新统计]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

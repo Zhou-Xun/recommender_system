@@ -1,0 +1,108 @@
+{
+  "slug": "llm-rag-rec",
+  "name": "LLM / RAG 推荐",
+  "name_en": "LLM RAG Recommendation",
+  "category": "advanced-topics",
+  "difficulty": "expert",
+  "datasets": [
+    "mind"
+  ],
+  "tags": [
+    "LLM"
+  ],
+  "demo_mode": "concept",
+  "summary": "大模型 + 检索增强推荐。",
+  "intuition": "大模型擅长理解自然语言意图和生成解释，但无法把百万物品塞进 context window，且有幻觉风险。LLM+RAG 推荐先用检索器（向量/BM25）召回 Top-K 候选与相关文档，再让 LLM 基于 grounded 上下文做重排、生成理由或对话式推荐。",
+  "overview": "大模型擅长理解自然语言意图和生成解释，但无法把百万物品塞进 context window，且有幻觉风险。LLM+RAG 推荐先用检索器（向量/BM25）召回 Top-K 候选与相关文档，再让 LLM 基于 grounded 上下文做重排、生成理由或对话式推荐。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "为什么 LLM 不能直接推荐",
+      "body": "GPT 类模型的 context 有限（4K–128K tokens），百万级物品 catalog 无法全部输入。训练数据截止导致不认识新物品。直接让 LLM 「推荐 10 部电影」可能 hallucinate 不存在的片名或编造评分。\n\nRAG（Retrieval-Augmented Generation）核心思路：先检索相关片段，再让 LLM 基于检索结果生成——把 LLM 的推理能力建立在可验证的外部知识上。",
+      "diagram": "flowchart TD\n  bad[百万物品塞 prompt] --> fail[超 context / 幻觉]\n  good[先检索 Top-K] --> rag[LLM 读 K 条 grounded 文档]\n  rag --> ok[可控输出]"
+    },
+    {
+      "step": 2,
+      "title": "检索器：召回 grounded 上下文",
+      "body": "检索器可以是：① 向量检索（用户 embedding 或 query 文本 → ANN 搜物品/metadata）；② BM25 关键词检索（搜评论、剧情简介）；③ 混合检索（HyDE、RRF 融合）。\n\n召回 Top-K（K=20–100）物品标题、描述、用户评论片段、知识图谱路径，拼成 prompt 上下文。K 太小漏候选，太大超 context 且引入噪声。",
+      "latex": {
+        "title": "RAG 生成",
+        "latex": "P(y\\mid q)=\\sum_{d\\in\\mathrm{TopK}(q)}P(y\\mid q,d)\\,P(d\\mid q)",
+        "explanation": "检索文档 d 作为条件，LLM 生成推荐 y；P(d|q) 由 retriever 打分。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "LLM 的角色：重排、解释、对话",
+      "body": "LLM 不适合从零生成百万选 10，但擅长：① 对 Top-K 重排（读描述判断哪个最匹配「周末家庭喜剧」）；② 生成自然语言推荐理由；③ 多轮对话澄清偏好（「不要太 violent」→ 过滤重排）。\n\nPrompt 模板示例：「用户历史：{history}。候选：{candidates}。请按匹配度排序并说明理由。」"
+    },
+    {
+      "step": 4,
+      "title": "延迟挑战",
+      "body": "传统召回+精排链路 P99 延迟 < 50ms。LLM 推理（尤其大模型）单次 200ms–数秒，难以直接放在在线主路径。\n\n工程策略：LLM 只用于非实时场景（「帮我选礼物」对话页）；在线 feed 用传统模型，LLM 离线生成解释文案缓存；用小模型（Llama-8B）蒸馏大模型能力；检索+LLM 流水线并行。",
+      "diagram": "flowchart LR\n  online[在线 feed] --> fast[传统召回+精排 <50ms]\n  dialog[对话推荐页] --> slow[Retriever + LLM 1-3s]\n  offline[离线] --> cache[LLM 生成解释缓存]"
+    },
+    {
+      "step": 5,
+      "title": "幻觉与 grounding",
+      "body": "LLM 可能推荐检索结果中不存在的物品、编造演员、错误归因。缓解：① 约束输出为检索 Top-K 的子集（structured output / JSON schema）；② 要求 LLM 引用检索文档 ID；③ 后验校验：输出 item_id 必须在候选集内。\n\nRAG 不消除幻觉但大幅降低——LLM 被「锚定」在检索到的真实文档上，而非凭空生成。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：Retriever + LLM 流水线",
+      "body": "下面演示检索→构建 prompt→（模拟）LLM 重排的骨架。真实部署替换 retriever 为向量库、LLM 为 API 调用。",
+      "code": {
+        "title": "LLM+RAG 推荐骨架",
+        "language": "python",
+        "code": "def retrieve(query: str, corpus: list[dict], k=20) -> list[dict]:\n    \"\"\"简化：关键词匹配；生产环境用向量 ANN\"\"\"\n    scored = []\n    for item in corpus:\n        text = item[\"title\"] + \" \" + item.get(\"desc\", \"\")\n        score = sum(1 for w in query.split() if w.lower() in text.lower())\n        scored.append((score, item))\n    scored.sort(reverse=True)\n    return [item for _, item in scored[:k]]\n\ndef build_prompt(query, candidates):\n    ctx = \"\\n\".join(f\"- [{c['id']}] {c['title']}: {c.get('desc','')}\"\n                     for c in candidates)\n    return f\"\"\"用户请求: {query}\n候选物品:\n{ctx}\n请从候选中选出最匹配的 5 个，仅输出 id 列表，不要编造候选外的物品。\"\"\"\n\n# prompt = build_prompt(\"周末家庭喜剧\", retrieve(...))\n# response = llm.generate(prompt)  →  grounded 重排"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "为什么 LLM 不能直接推荐",
+      "description": "GPT 类模型的 context 有限（4K–128K tokens），百万级物品 catalog 无法全部输入。训练数据截止导致不认识新物品。直接让 LLM "
+    },
+    {
+      "id": "2",
+      "label": "检索器：召回 grounded 上下文",
+      "description": "检索器可以是：① 向量检索（用户 embedding 或 query 文本 → ANN 搜物品/metadata）；② BM25 关键词检索（搜评论、剧情简介）"
+    },
+    {
+      "id": "3",
+      "label": "LLM 的角色：重排、解释、对话",
+      "description": "LLM 不适合从零生成百万选 10，但擅长：① 对 Top-K 重排（读描述判断哪个最匹配「周末家庭喜剧」）；② 生成自然语言推荐理由；③ 多轮对话澄清偏好（「"
+    },
+    {
+      "id": "4",
+      "label": "延迟挑战",
+      "description": "传统召回+精排链路 P99 延迟 < 50ms。LLM 推理（尤其大模型）单次 200ms–数秒，难以直接放在在线主路径。\n\n工程策略：LLM 只用于非实时场景"
+    },
+    {
+      "id": "5",
+      "label": "幻觉与 grounding",
+      "description": "LLM 可能推荐检索结果中不存在的物品、编造演员、错误归因。缓解：① 约束输出为检索 Top-K 的子集（structured output / JSON sc"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：Retriever + LLM 流水线",
+      "description": "下面演示检索→构建 prompt→（模拟）LLM 重排的骨架。真实部署替换 retriever 为向量库、LLM 为 API 调用。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  query[用户意图/历史] --> retriever[检索器 Top-K]\n  corpus[物品库/评论/知识] --> retriever\n  retriever --> ctx[上下文文档]\n  ctx --> llm[LLM]\n  llm --> rec[推荐列表 + 解释]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

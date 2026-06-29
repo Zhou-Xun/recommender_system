@@ -1,0 +1,66 @@
+{
+  "algorithm": "random",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 2403,
+      "title": "First Blood (1982)",
+      "score": 0.9997653369143439,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 1220,
+      "title": "Blues Brothers, The (1980)",
+      "score": 0.9994219092241878,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 3536,
+      "title": "Keeping the Faith (2000)",
+      "score": 0.9994089253876713,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 3136,
+      "title": "James Dean Story, The (1957)",
+      "score": 0.9993900365145268,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 423,
+      "title": "Blown Away (1994)",
+      "score": 0.9991047304742386,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 1701,
+      "title": "Deconstructing Harry (1997)",
+      "score": 0.9988296373336586,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 2036,
+      "title": "Blank Check (1994)",
+      "score": 0.9988286109548049,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 696,
+      "title": "Butterfly Kiss (1995)",
+      "score": 0.9987433700667648,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 1198,
+      "title": "Raiders of the Lost Ark (1981)",
+      "score": 0.9986095150119159,
+      "reason": "random prediction"
+    },
+    {
+      "item_id": 3013,
+      "title": "Bride of Re-Animator (1990)",
+      "score": 0.9982284811178539,
+      "reason": "random prediction"
+    }
+  ]
+}

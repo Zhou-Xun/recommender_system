@@ -1,0 +1,118 @@
+{
+  "slug": "lightgcn",
+  "name": "LightGCN",
+  "name_en": "LightGCN",
+  "category": "graph",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "GNN"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "简化线性图卷积，工业图推荐常用。",
+  "intuition": "LightGCN（He et al., 2020）极简图协同过滤：在用户-物品二部图上仅做对称归一化邻域聚合，去掉特征变换与非线性，各层嵌入加权求和后内积打分，用 BPR 训练。论文证明「做减法」在推荐上优于 NGCF 等复杂 GNN。",
+  "overview": "LightGCN（He et al., 2020）极简图协同过滤：在用户-物品二部图上仅做对称归一化邻域聚合，去掉特征变换与非线性，各层嵌入加权求和后内积打分，用 BPR 训练。论文证明「做减法」在推荐上优于 NGCF 等复杂 GNN。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "推荐即图上的链接预测",
+      "body": "协同过滤数据可视为二部图 G = (U ∪ I, E)：用户 u ∈ U 与物品 i ∈ I 之间有边 (u,i) 当且仅当 u 曾交互 i。推荐任务转化为链接预测：对未连边的 (u,i) 预测边存在的概率，按得分排序取 Top-N。\n\n与知识图谱链接预测不同，推荐图无边类型、无丰富节点特征，节点初始表示仅为可学习的 ID embedding。LightGCN 的全部归纳偏置是：「用户嵌入应接近其交互过的物品嵌入，多跳传播扩展这一局部平滑性。」",
+      "diagram": "flowchart LR\n  interact[历史交互边] --> graph[二部图]\n  graph --> predict[预测新边 u-i]"
+    },
+    {
+      "step": 2,
+      "title": "轻量图卷积：邻域传播",
+      "body": "LightGCN 第 k 层传播公式极其简洁：e_u^{(k)} = ∑_{i∈N_u} (1/√|N_u||N_i|) e_i^{(k−1)}，物品侧对称。即用户新嵌入等于其邻居物品嵌入的加权平均，无 W 矩阵、无激活函数、无自环显式项。\n\n初始嵌入 e^{(0)} 为可学习 lookup table。每层传播等价于在归一化邻接矩阵上左乘一次：E^{(k)} = A E^{(k−1)}。K 层后，每个节点融合了 K 跳邻域内的协同信息。",
+      "latex": {
+        "title": "LightGCN 传播",
+        "latex": "\\mathbf{e}_u^{(k)} = \\sum_{i\\in\\mathcal{N}_u}\\frac{1}{\\sqrt{|\\mathcal{N}_u||\\mathcal{N}_i|}}\\mathbf{e}_i^{(k-1)}",
+        "explanation": "对称归一化；物品节点从用户邻居对称聚合。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "为何去掉非线性与特征变换",
+      "body": "NGCF 在聚合后加 LeakyReLU 和 W₁、W₂，源于「GNN 需要非线性」的 CV/NLP 经验。LightGCN 消融实验表明：在推荐二部图上，这些组件带来噪声而非信号。原因有三：① 协同过滤本质是低秩线性结构，深度非线性易过拟合稀疏交互；② W 矩阵使参数量翻倍，数据稀疏时难收敛；③ 最终打分仍是内积，中间非线性破坏嵌入空间的几何一致性。\n\n保留纯线性传播，嵌入始终处于同一内积空间，BPR 梯度更稳定，也更易与双塔召回、知识蒸馏等工业流程对接。",
+      "diagram": "flowchart TB\n  ngcf[\"NGCF: 聚合 → W → LeakyReLU\"] --> drop[移除]\n  light[\"LightGCN: 仅聚合\"] --> keep[保留]"
+    },
+    {
+      "step": 4,
+      "title": "层间加权组合",
+      "body": "仅使用最后一层嵌入会丢失 0 阶（自身 ID）信息，且深层易过平滑。LightGCN 将各层嵌入加权求和：e_u = ∑_{k=0}^{K} α_k e_u^{(k)}，默认 α_k = 1/(K+1) 均匀权重，也可设为可学习参数。\n\nk=0 层保留原始 ID 嵌入（个性化偏差）；k=1 层捕捉一阶协同（直接交互物品）；k≥2 层捕捉高阶协同（相似用户喜欢的物品）。层数 K 通常取 2–3，过大则各用户嵌入趋同，推荐多样性下降。",
+      "latex": {
+        "title": "层组合",
+        "latex": "\\mathbf{e}_u = \\sum_{k=0}^{K} \\alpha_k \\mathbf{e}_u^{(k)}, \\quad \\mathbf{e}_i = \\sum_{k=0}^{K} \\alpha_k \\mathbf{e}_i^{(k)}",
+        "explanation": "α_k 为层权重，默认均匀 1/(K+1)；K=0 项为初始 ID embedding。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "BPR 训练与负采样",
+      "body": "损失函数采用 BPR：对每个正样本 (u, i⁺)，从未交互物品中采样 i⁻，最大化 ln σ(e_uᵀ e_{i⁺} − e_uᵀ e_{i⁻})。传播过程可微，端到端更新初始 embedding 与层权重 α。\n\n实现技巧：邻接矩阵 A 通常稀疏存储，用 scipy.sparse 或 PyTorch SparseTensor 做消息传递；每个 epoch 全图传播一次，比逐样本 GCN 高效。正则化对 e^{(0)} 做 L2，防止嵌入范数爆炸。",
+      "latex": {
+        "title": "BPR 损失",
+        "latex": "\\mathcal{L} = -\\sum_{(u,i^+,i^-)} \\ln \\sigma\\!\\left(\\mathbf{e}_u^\\top\\mathbf{e}_{i^+} - \\mathbf{e}_u^\\top\\mathbf{e}_{i^-}\\right) + \\lambda\\|\\mathbf{E}^{(0)}\\|^2",
+        "explanation": "e_u、e_i 为层组合后的最终嵌入；λ 为 L2 系数。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "代码：稀疏图传播",
+      "body": "下面展示 LightGCN 的核心：用归一化邻接矩阵对嵌入做 K 层传播，再层间加权求和。A_norm 为离线预计算的对称归一化稀疏邻接矩阵。",
+      "code": {
+        "title": "LightGCN 图传播（教学用）",
+        "language": "python",
+        "code": "import torch\n\ndef lightgcn_propagate(emb0: torch.Tensor, a_norm, n_layers: int = 3):\n    \"\"\"emb0: (n_nodes, dim) 初始 ID embedding\n    a_norm: 稀疏归一化邻接 (n_nodes, n_nodes)\n    \"\"\"\n    embs = [emb0]\n    h = emb0\n    for _ in range(n_layers):\n        h = torch.sparse.mm(a_norm, h)   # 邻域聚合，无非线性\n        embs.append(h)\n    # 层间均匀加权求和\n    alpha = 1.0 / len(embs)\n    final = sum(alpha * e for e in embs)\n    return final  # (n_nodes, dim)\n\ndef bpr_score(user_emb, pos_item_emb, neg_item_emb):\n    pos = (user_emb * pos_item_emb).sum(dim=-1)\n    neg = (user_emb * neg_item_emb).sum(dim=-1)\n    return -torch.log(torch.sigmoid(pos - neg) + 1e-8).mean()"
+      }
+    }
+  ],
+  "use_cases": [
+    "社交/二部图推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "推荐即图上的链接预测",
+      "description": "协同过滤数据可视为二部图 G = (U ∪ I, E)：用户 u ∈ U 与物品 i ∈ I 之间有边 (u,i) 当且仅当 u 曾交互 i。推荐任务转化为链接"
+    },
+    {
+      "id": "2",
+      "label": "轻量图卷积：邻域传播",
+      "description": "LightGCN 第 k 层传播公式极其简洁：e_u^{(k)} = ∑_{i∈N_u} (1/√|N_u||N_i|) e_i^{(k−1)}，物品侧对称。即"
+    },
+    {
+      "id": "3",
+      "label": "为何去掉非线性与特征变换",
+      "description": "NGCF 在聚合后加 LeakyReLU 和 W₁、W₂，源于「GNN 需要非线性」的 CV/NLP 经验。LightGCN 消融实验表明：在推荐二部图上，这些"
+    },
+    {
+      "id": "4",
+      "label": "层间加权组合",
+      "description": "仅使用最后一层嵌入会丢失 0 阶（自身 ID）信息，且深层易过平滑。LightGCN 将各层嵌入加权求和：e_u = ∑_{k=0}^{K} α_k e_u^{"
+    },
+    {
+      "id": "5",
+      "label": "BPR 训练与负采样",
+      "description": "损失函数采用 BPR：对每个正样本 (u, i⁺)，从未交互物品中采样 i⁻，最大化 ln σ(e_uᵀ e_{i⁺} − e_uᵀ e_{i⁻})。传播过程可"
+    },
+    {
+      "id": "6",
+      "label": "代码：稀疏图传播",
+      "description": "下面展示 LightGCN 的核心：用归一化邻接矩阵对嵌入做 K 层传播，再层间加权求和。A_norm 为离线预计算的对称归一化稀疏邻接矩阵。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph bipartite [用户-物品二部图]\n    u1[user] --- i1[item]\n    u1 --- i2[item]\n    u2[user] --- i2\n  end\n  bipartite --> L1[Layer1 邻域聚合]\n  L1 --> L2[Layer2 邻域聚合]\n  L2 --> Lk[Layer K]\n  Lk --> sum[层间加权求和]\n  sum --> eu[user emb]\n  sum --> ei[item emb]\n  eu --> score[内积打分]\n  ei --> score",
+  "code_blocks": [],
+  "related": [
+    "ngcf",
+    "bpr"
+  ],
+  "complexity": "随数据规模增长"
+}

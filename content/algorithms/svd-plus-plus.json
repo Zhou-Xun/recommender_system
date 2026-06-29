@@ -1,0 +1,131 @@
+{
+  "slug": "svd-plus-plus",
+  "name": "SVD++",
+  "name_en": "SVD++",
+  "category": "matrix-factorization",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "MF",
+    "implicit"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "在 MF 基础上加入隐式反馈邻居项，兼顾评分与浏览。",
+  "intuition": "SVD++（Koren, 2008）在 FunkSVD 的显式评分分解上，把用户所有交互过的物品（含未打分的隐式反馈）编码进用户表示：p_u 加上 |N(u)|^{-1/2} Σ y_j。在 Netflix Prize 时代，它在显式评分预测上显著优于纯 FunkSVD，是理解「显式+隐式联合建模」的里程碑。",
+  "overview": "SVD++（Koren, 2008）在 FunkSVD 的显式评分分解上，把用户所有交互过的物品（含未打分的隐式反馈）编码进用户表示：p_u 加上 |N(u)|^{-1/2} Σ y_j。在 Netflix Prize 时代，它在显式评分预测上显著优于纯 FunkSVD，是理解「显式+隐式联合建模」的里程碑。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "FunkSVD 缺了什么",
+      "body": "FunkSVD 用 r̂_ui = μ + b_u + b_i + p_u^T q_i 只在有显式评分的格子上训练。但用户「看过却未评分」的行为同样包含偏好：浏览、加入购物车、看到片名即跳过——这些隐式信号在 MovieLens 里体现为「用户矩阵里出现过的 (u,i) 对」。\n\n纯 FunkSVD 的 p_u 只从有星级的格子学来，对活跃用户的隐式历史利用不足。SVD++ 的动机：让 p_u 吸收「我接触过哪些物品」这一丰富信号，而不只依赖少数几个数字评分。",
+      "diagram": "flowchart LR\n  funksvd[\"FunkSVD: 只用星级\"] --> gap[\"忽略大量隐式交互\"]\n  gap --> svdpp[\"SVD++: N(u) 修正 p_u\"]"
+    },
+    {
+      "step": 2,
+      "title": "隐式集合 N(u) 与 y_j 向量",
+      "body": "定义 N(u) 为用户 u 有过交互（评过分、买过、点过）的物品集合。每个物品 j 除 q_j（用于与 u 匹配的主因子）外，再引入辅助隐向量 y_j ∈ R^k，专门刻画「j 作为 u 历史一员」对 u 表示的贡献。\n\n预测时，用户表示从 p_u 扩展为 p_u + |N(u)|^{-1/2} Σ_{j∈N(u)} y_j。归一化因子 |N(u)|^{-1/2} 防止活跃用户因历史过长而向量爆炸，与 Netflix 论文中其他归一化技巧一致。",
+      "latex": {
+        "title": "SVD++ 完整预测式",
+        "latex": "\\hat{r}_{ui}=\\mu+b_u+b_i+\\mathbf{q}_i^\\top\\!\\left(\\mathbf{p}_u+|N(u)|^{-\\frac{1}{2}}\\sum_{j\\in N(u)}\\mathbf{y}_j\\right)",
+        "explanation": "p_u、q_i 是主因子；y_j 是物品 j 对 u 隐式画像的修正项。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "与 FunkSVD 的参数关系",
+      "body": "若令所有 y_j = 0，SVD++ 退化为 FunkSVD。每多一个交互物品 j，就为模型多一组 y_j 参数（k 维），总参数量约为 (|U|+|I|)·k + |I|·k = (|U|+2|I|)·k，比 FunkSVD 多 |I|·k 个隐式因子。\n\n直觉：q_i 回答「物品 i 有什么属性」；y_j 回答「物品 j 出现在用户历史里时，对 u 的口味画像有什么拉动」。同一物品 j 在「被预测的目标」和「出现在 N(u) 里」两种角色下，使用不同向量，分工更细。",
+      "latex": {
+        "title": "退化关系",
+        "latex": "\\mathbf{y}_j\\equiv\\mathbf{0}\\;\\forall j \\;\\Rightarrow\\; \\hat{r}_{ui}=\\mu+b_u+b_i+\\mathbf{p}_u^\\top\\mathbf{q}_i",
+        "explanation": "无隐式项时即为标准 FunkSVD。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "训练：仍只在已知评分上优化",
+      "body": "尽管 N(u) 来自全部交互，损失函数仍只在显式评分 (u,i,r_ui) ∈ K 上计算平方误差（加 L2 正则），与 FunkSVD 相同用 SGD 或 ALS 更新 p_u、q_i、b_u、b_i 以及所有 y_j。\n\n一次更新 (u,i) 时，梯度会流经 N(u) 中的每个 y_j——活跃用户的单次更新涉及更多参数，单 epoch 更慢，但通常更少 epoch 即可收敛到更低 RMSE。隐式集合在训练时固定（由训练集交互决定），不预测时动态增长。",
+      "latex": {
+        "title": "训练目标",
+        "latex": "\\min_{\\Theta}\\sum_{(u,i)\\in\\mathcal{K}}\\left(r_{ui}-\\hat{r}_{ui}\\right)^2+\\lambda\\|\\Theta\\|^2",
+        "explanation": "K 为显式评分观测集；Θ 含 p,q,y 及偏置。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "何时有效、何时被取代",
+      "body": "SVD++ 在显式评分预测（RMSE 竞赛）上极强，适合 Netflix、MovieLens 星级数据。现代工业推荐以隐式反馈（点击/观看）为主，排序指标取代 RMSE，BPR、双塔、图模型更常见。\n\n但 SVD++ 的思想——用隐式历史增强用户表示——延续在 DIN（注意力聚合历史）、SASRec（序列建模）等模型中：「用户不只是一个 ID 向量，而是其交互历史的函数」。"
+    },
+    {
+      "step": 6,
+      "title": "实现要点",
+      "body": "工程实现需预计算每个用户的 N(u) 列表；预测时对 N(u) 中 y_j 求和并归一化，再与 q_i 做点积。批量训练时对活跃用户可做 y_j 梯度累积的 mini-batch 优化。",
+      "code": {
+        "title": "SVD++ 预测逻辑（伪代码）",
+        "language": "python",
+        "code": "import numpy as np\n\ndef predict_svdpp(u, i, mu, bu, bi, P, Q, Y, implicit_sets):\n    \"\"\"P: 用户因子, Q: 物品因子, Y: 隐式 y_j, implicit_sets[u] = N(u)\"\"\"\n    Nu = implicit_sets[u]\n    if len(Nu) == 0:\n        user_vec = P[u]\n    else:\n        user_vec = P[u] + Y[Nu].sum(axis=0) / np.sqrt(len(Nu))\n    return mu + bu[u] + bi[i] + Q[i] @ user_vec\n\n# 训练: 对每条 (u,i,r) 用 SGD 更新 P[u], Q[i], Y[j] for j in N(u), bu[u], bi[i]"
+      }
+    }
+  ],
+  "use_cases": [
+    "评分预测",
+    "Embedding 预训练",
+    "召回向量"
+  ],
+  "assumptions": [
+    "偏好可由低维隐因子解释"
+  ],
+  "formulas": [
+    {
+      "title": "SVD++ 预测",
+      "latex": "\\hat{r}_{ui}=\\mu+b_u+b_i+\\mathbf{q}_i^\\top\\!\\left(\\mathbf{p}_u+|N(u)|^{-\\frac{1}{2}}\\sum_{j\\in N(u)}\\mathbf{y}_j\\right)",
+      "explanation": "隐式邻居和修正用户因子。"
+    },
+    {
+      "title": "FunkSVD 特例",
+      "latex": "\\hat{r}_{ui}=\\mu+b_u+b_i+\\mathbf{p}_u^\\top\\mathbf{q}_i",
+      "explanation": "y_j ≡ 0 时退化为 FunkSVD。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "FunkSVD 缺了什么",
+      "description": "FunkSVD 用 r̂_ui = μ + b_u + b_i + p_u^T q_i 只在有显式评分的格子上训练。但用户「看过却未评分」的行为同样包含偏好：浏"
+    },
+    {
+      "id": "2",
+      "label": "隐式集合 N(u) 与 y_j 向量",
+      "description": "定义 N(u) 为用户 u 有过交互（评过分、买过、点过）的物品集合。每个物品 j 除 q_j（用于与 u 匹配的主因子）外，再引入辅助隐向量 y_j ∈ R^"
+    },
+    {
+      "id": "3",
+      "label": "与 FunkSVD 的参数关系",
+      "description": "若令所有 y_j = 0，SVD++ 退化为 FunkSVD。每多一个交互物品 j，就为模型多一组 y_j 参数（k 维），总参数量约为 (|U|+|I|)·k"
+    },
+    {
+      "id": "4",
+      "label": "训练：仍只在已知评分上优化",
+      "description": "尽管 N(u) 来自全部交互，损失函数仍只在显式评分 (u,i,r_ui) ∈ K 上计算平方误差（加 L2 正则），与 FunkSVD 相同用 SGD 或 A"
+    },
+    {
+      "id": "5",
+      "label": "何时有效、何时被取代",
+      "description": "SVD++ 在显式评分预测（RMSE 竞赛）上极强，适合 Netflix、MovieLens 星级数据。现代工业推荐以隐式反馈（点击/观看）为主，排序指标取代 "
+    },
+    {
+      "id": "6",
+      "label": "实现要点",
+      "description": "工程实现需预计算每个用户的 N(u) 列表；预测时对 N(u) 中 y_j 求和并归一化，再与 q_i 做点积。批量训练时对活跃用户可做 y_j 梯度累积的 m"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph explicit [显式信号]\n    rui[\"评分 r_ui\"]\n    pu[\"p_u 用户因子\"]\n    qi[\"q_i 物品因子\"]\n    bu[\"偏置 b_u, b_i, μ\"]\n  end\n  subgraph implicit [隐式信号 N u]\n    Nu[\"N(u): u 评过分的所有物品\"]\n    yj[\"每件物品 j 有隐向量 y_j\"]\n    agg[\"|N(u)|^{-1/2} Σ y_j\"]\n  end\n  agg --> user_repr[\"增强用户表示 p_u + agg\"]\n  pu --> user_repr\n  user_repr --> dot[\"内积 q_i^T ·\"]\n  qi --> dot\n  bu --> pred[\"r̂_ui\"]\n  dot --> pred",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(epochs × nnz × k)"
+}

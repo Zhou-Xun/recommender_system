@@ -1,0 +1,108 @@
+{
+  "slug": "random",
+  "name": "Random",
+  "name_en": "Random Baseline",
+  "category": "baselines",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "baseline"
+  ],
+  "demo_mode": "live",
+  "summary": "随机推荐基线。",
+  "intuition": "Random 从用户未交互的候选集中均匀随机抽取 Top-K，提供 Recall@K、NDCG@K 的「概率下界」：任何有点信号的模型都应显著优于随机猜。在 MovieLens 1M（3883 部电影）上，Random@10 的期望 Recall 仅约 10/3883 ≈ 0.26%。",
+  "overview": "Random 从用户未交互的候选集中均匀随机抽取 Top-K，提供 Recall@K、NDCG@K 的「概率下界」：任何有点信号的模型都应显著优于随机猜。在 MovieLens 1M（3883 部电影）上，Random@10 的期望 Recall 仅约 10/3883 ≈ 0.26%。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "均匀随机在测什么",
+      "body": "Random 策略对每个用户，从其未看过/未交互的物品中无放回均匀抽 K 个。它不使用任何用户或物品信息，期望命中测试集正例的概率仅由 K 与候选池大小决定。\n\n若候选池有 |I| 部电影，测试集平均每人 1 部相关片，则 Recall@K 期望 ≈ K/|I|（忽略测试正例是否在候选池外的修正）。这给出了「瞎猜」的基准线。",
+      "latex": {
+        "title": "均匀分布",
+        "latex": "P(\\text{推荐 }i)=\\frac{1}{|\\mathcal{I}\\setminus I_u|},\\quad i\\notin I_u",
+        "explanation": "在未交互集合上均匀；无个性化。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "MovieLens 上的数量级",
+      "body": "MovieLens 1M 约 3883 部电影。Random@10 期望 Recall ≈ 10/3883 ≈ 0.26%。若某模型 Recall@10 只有 0.5%，看似很低，但已是随机的 2 倍——需结合基线解读。\n\nNDCG@10 对随机排序也接近 0，因相关物品几乎总排在列表末尾。报告指标时同时给出 Random、Popular、你的模型三线，读者才能判断提升是否有意义。"
+    },
+    {
+      "step": 3,
+      "title": "评估协议中的角色",
+      "body": "学术 benchmark 要求：① Random 下界——证明模型非 trivial；② Popular 强基线——证明个性化有价值；③ 统计显著性——多次运行或 bootstrap。\n\nRandom 还可检测数据泄漏：若「随机」Recall 异常高，可能测试正例未从候选池剔除、或 train/test 有重叠。",
+      "diagram": "flowchart TD\n  rand[\"Random: 下界\"] --> band[\"指标合理区间\"]\n  pop[\"Popular: 强非个性化基线\"] --> band\n  model[\"个性化模型\"] --> band"
+    },
+    {
+      "step": 4,
+      "title": "实现与可复现性",
+      "body": "实现需固定随机种子以保证可复现；排除用户已交互物品；测试集物品必须在候选池内。下面代码展示单用户 Random@K 推荐的核心逻辑。",
+      "code": {
+        "title": "Random 推荐",
+        "language": "python",
+        "code": "import numpy as np\n\ndef recommend_random(user_idx, matrix, top_k=10, rng=None):\n    \"\"\"从未交互物品中均匀随机抽 top_k 个\"\"\"\n    rng = rng or np.random.default_rng(42)\n    rated = np.where(matrix[user_idx] > 0)[0]\n    mask = np.ones(matrix.shape[1], dtype=bool)\n    mask[rated] = False\n    candidates = np.where(mask)[0]\n    if len(candidates) <= top_k:\n        return candidates\n    return rng.choice(candidates, size=top_k, replace=False)\n\n# 期望 Recall@K ≈ K / len(candidates)（单正例、均匀时）"
+      }
+    },
+    {
+      "step": 5,
+      "title": "与探索策略的区别",
+      "body": "Random 用于评估下界，不是产品策略。线上随机探索（ε-greedy、Bandit）是为发现新物品故意注入随机性，目标不同。\n\n教学站点把 Random 与 Popular、UserCF 并列，方便同一用户同一数据集对比曲线——一眼看出协同过滤带来了多少倍于瞎猜的提升。"
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "均匀随机",
+      "latex": "P(i)=\\frac{1}{|\\mathcal{C}_u|},\\quad i\\in\\mathcal{C}_u",
+      "explanation": "C_u 为用户 u 的未交互候选集。"
+    },
+    {
+      "title": "期望 Recall@K",
+      "latex": "\\mathbb{E}[\\mathrm{Recall}@K]\\approx\\frac{K}{|\\mathcal{I}|}",
+      "explanation": "单正例、大候选池时的粗略下界。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "均匀随机在测什么",
+      "description": "Random 策略对每个用户，从其未看过/未交互的物品中无放回均匀抽 K 个。它不使用任何用户或物品信息，期望命中测试集正例的概率仅由 K 与候选池大小决定。\n"
+    },
+    {
+      "id": "2",
+      "label": "MovieLens 上的数量级",
+      "description": "MovieLens 1M 约 3883 部电影。Random@10 期望 Recall ≈ 10/3883 ≈ 0.26%。若某模型 Recall@10 只有 "
+    },
+    {
+      "id": "3",
+      "label": "评估协议中的角色",
+      "description": "学术 benchmark 要求：① Random 下界——证明模型非 trivial；② Popular 强基线——证明个性化有价值；③ 统计显著性——多次运行"
+    },
+    {
+      "id": "4",
+      "label": "实现与可复现性",
+      "description": "实现需固定随机种子以保证可复现；排除用户已交互物品；测试集物品必须在候选池内。下面代码展示单用户 Random@K 推荐的核心逻辑。"
+    },
+    {
+      "id": "5",
+      "label": "与探索策略的区别",
+      "description": "Random 用于评估下界，不是产品策略。线上随机探索（ε-greedy、Bandit）是为发现新物品故意注入随机性，目标不同。\n\n教学站点把 Random 与"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  pool[\"候选池: 未交互物品\"] --> uniform[\"均匀随机抽样 K 个\"]\n  uniform --> list[\"推荐列表\"]\n  list --> metrics[\"Recall / NDCG 下界对照\"]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

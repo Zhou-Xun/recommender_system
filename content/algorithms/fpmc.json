@@ -1,0 +1,126 @@
+{
+  "slug": "fpmc",
+  "name": "FPMC",
+  "name_en": "Factorizing Personalized Markov Chains",
+  "category": "sequential",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "sequence"
+  ],
+  "demo_mode": "concept",
+  "summary": "MF + 马尔可夫链序列转移。",
+  "intuition": "FPMC（Factorizing Personalized Markov Chains, Rendle et al., 2010）将矩阵分解捕捉的长期用户偏好，与一阶马尔可夫链捕捉的短期「上一物品→下一物品」转移相结合，且用户、物品、转移三者的参数均低秩分解，可用 SGD 高效训练。",
+  "overview": "FPMC（Factorizing Personalized Markov Chains, Rendle et al., 2010）将矩阵分解捕捉的长期用户偏好，与一阶马尔可夫链捕捉的短期「上一物品→下一物品」转移相结合，且用户、物品、转移三者的参数均低秩分解，可用 SGD 高效训练。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "长期偏好与短期转移",
+      "body": "用户口味有两层时间尺度：长期稳定偏好（喜欢科幻片、常买母婴用品）和短期会话内转移（买了相机接下来买存储卡）。纯 MF 只建模「用户 u 喜欢物品 i」，忽略顺序；纯马尔可夫链 P(i|j) 只关心「从 j 到 i」，无法区分不同用户的长期差异。\n\nFPMC 的洞察是把两者相加：P(i|u,j) ∝ 长期项 + 短期项。用户 u 决定整体口味方向，上一物品 j 决定局部跳转倾向，候选 i 同时被两项打分。",
+      "diagram": "flowchart LR\n  long[长期: 用户整体口味] --> fuse[联合打分]\n  short[短期: j→i 转移] --> fuse\n  fuse --> rank[排序推荐]"
+    },
+    {
+      "step": 2,
+      "title": "矩阵分解：长期个性化",
+      "body": "长期项采用标准 MF 形式：u_uᵀ v_i，其中 u_u 是用户 u 的隐向量，v_i 是物品 i 的隐向量。这与 FunkSVD / BPR-MF 的协同信号一致——内积衡量用户与物品在潜空间中的匹配度。\n\n在 FPMC 中，v_i 被两个模块共享：既参与长期用户-物品匹配，又作为马尔可夫链中「上一物品 j」的表示。参数共享减少了总参数量，也让长期与短期信号在同一嵌入空间中可比较。",
+      "latex": {
+        "title": "长期项",
+        "latex": "\\mathrm{score}_{\\mathrm{long}}(u,i) = \\mathbf{u}_u^\\top \\mathbf{v}_i",
+        "explanation": "u_u、v_i ∈ ℝ^k 为低秩因子，k 通常 20–100。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "一阶马尔可夫链：短期转移",
+      "body": "短期项建模「给定上一物品 j，下一物品是 i 的可能性」。朴素做法是学习完整转移矩阵 T ∈ ℝ^{|I|×|I|}，但 |I|² 参数在百万物品下不可行。\n\nFPMC 不直接存储 T(j,i)，而是再引入物品 i 的第二个隐向量 w_i，用 v_jᵀ w_i 近似转移得分。直觉上：v_j 编码「j 作为上一跳时的出口语义」，w_i 编码「i 作为下一跳时的入口语义」，两者内积衡量转移强度。",
+      "latex": {
+        "title": "短期转移项",
+        "latex": "\\mathrm{score}_{\\mathrm{short}}(j,i) = \\mathbf{v}_j^\\top \\mathbf{w}_i",
+        "explanation": "v_j 与长期嵌入共享；w_i 为转移专用隐向量。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "因子化转移与联合打分",
+      "body": "FPMC 将长期与短期得分相加（或放入同一指数族）：score(u,i,j) = u_uᵀ v_i + v_jᵀ w_i。三个因子矩阵 U、V、W 均可随机初始化，用 SGD 在 (u, j, i⁺) 三元组上优化 BPR 损失，负样本 i⁻ 从未交互物品中采样。\n\n因子化使转移矩阵隐含秩为 k 的低秩结构：T ≈ V Wᵀ，参数量从 O(|I|²) 降为 O(|I|·k)。这是「因子化马尔可夫链」名称的由来——与因子化 MF 一脉相承。",
+      "latex": {
+        "title": "FPMC 联合打分",
+        "latex": "\\hat{x}_{uij} = \\mathbf{u}_u^\\top \\mathbf{v}_i + \\mathbf{v}_j^\\top \\mathbf{w}_i",
+        "explanation": "j 为序列中 i 的前一物品；会话第一个位置可设 j=0 或用特殊 padding。"
+      },
+      "diagram": "flowchart TB\n  U[用户因子 U] --> score\n  V[物品因子 V] --> score\n  W[转移因子 W] --> score\n  score[\"x_uij = u_u·v_i + v_j·w_i\"]"
+    },
+    {
+      "step": 5,
+      "title": "BPR 训练与序列构造",
+      "body": "训练数据从用户历史序列构造：对每个用户，按时间排列交互 [i₁, i₂, …, iₙ]，产生样本 (u, j=iₜ, i⁺=iₜ₊₁)。BPR 目标最大化正样本得分高于负样本：−ln σ(x̂_{u,i⁺,j} − x̂_{u,i⁻,j})。\n\n与 GRU4Rec 的神经网络递推不同，FPMC 是浅层双线性模型，训练快、可解释性强，但无法捕捉超过一阶的长程依赖——更早的物品只通过 MF 长期项间接影响，不进入马尔可夫转移。",
+      "latex": {
+        "title": "FPMC-BPR",
+        "latex": "\\max \\sum_{(u,j,i^+,i^-)} \\ln \\sigma\\!\\left(\\hat{x}_{ui^+j} - \\hat{x}_{ui^-j}\\right)",
+        "explanation": "对每个 (u,j) 对，i⁺ 为真实下一物品，i⁻ 为随机负样本。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "与后续序列模型的关系",
+      "body": "FPMC 是深度学习序列推荐（GRU4Rec、SASRec）之前的重要里程碑：它首次在统一框架下显式分离长期与短期信号，并用因子化控制复杂度。其局限也催生了后续工作——高阶马尔可夫、RNN/Transformer 编码任意长历史、以及会话图模型 SR-GNN。\n\n理解 FPMC 有助于阅读工业界「多路召回」设计：一路 MF 召回长期偏好，一路 I2I/序列召回短期转移，最后在精排层融合——思想与 FPMC 的双项打分异曲同工。"
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "长期偏好与短期转移",
+      "description": "用户口味有两层时间尺度：长期稳定偏好（喜欢科幻片、常买母婴用品）和短期会话内转移（买了相机接下来买存储卡）。纯 MF 只建模「用户 u 喜欢物品 i」，忽略顺序"
+    },
+    {
+      "id": "2",
+      "label": "矩阵分解：长期个性化",
+      "description": "长期项采用标准 MF 形式：u_uᵀ v_i，其中 u_u 是用户 u 的隐向量，v_i 是物品 i 的隐向量。这与 FunkSVD / BPR-MF 的协同信"
+    },
+    {
+      "id": "3",
+      "label": "一阶马尔可夫链：短期转移",
+      "description": "短期项建模「给定上一物品 j，下一物品是 i 的可能性」。朴素做法是学习完整转移矩阵 T ∈ ℝ^{|I|×|I|}，但 |I|² 参数在百万物品下不可行。\n\n"
+    },
+    {
+      "id": "4",
+      "label": "因子化转移与联合打分",
+      "description": "FPMC 将长期与短期得分相加（或放入同一指数族）：score(u,i,j) = u_uᵀ v_i + v_jᵀ w_i。三个因子矩阵 U、V、W 均可随机初始"
+    },
+    {
+      "id": "5",
+      "label": "BPR 训练与序列构造",
+      "description": "训练数据从用户历史序列构造：对每个用户，按时间排列交互 [i₁, i₂, …, iₙ]，产生样本 (u, j=iₜ, i⁺=iₜ₊₁)。BPR 目标最大化正样本"
+    },
+    {
+      "id": "6",
+      "label": "与后续序列模型的关系",
+      "description": "FPMC 是深度学习序列推荐（GRU4Rec、SASRec）之前的重要里程碑：它首次在统一框架下显式分离长期与短期信号，并用因子化控制复杂度。其局限也催生了后续"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  u[user u] --> mf[长期 MF 项 u·v_i]\n  j[上一物品 j] --> markov[短期马尔可夫项 v_j·w_i]\n  mf --> sum((+))\n  markov --> sum\n  sum --> score[P(i|u,j)]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/fpmc.py\n# Factorizing Personalized Markov Chains",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

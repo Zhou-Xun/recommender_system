@@ -1,0 +1,113 @@
+{
+  "slug": "multimodal-rec",
+  "name": "多模态推荐",
+  "name_en": "Multimodal Recommendation",
+  "category": "advanced-topics",
+  "difficulty": "expert",
+  "datasets": [
+    "amazon-reviews"
+  ],
+  "tags": [
+    "multimodal"
+  ],
+  "demo_mode": "concept",
+  "summary": "融合文本、图像等多模态表示。",
+  "intuition": "纯 ID embedding 对新物品是随机向量——没有交互就没有信号。多模态推荐用 BERT 编码标题描述、CLIP 编码封面图像，将文本/图像映射到统一语义空间，新物品仅凭内容即可入索引，显著缓解物品冷启动。",
+  "overview": "纯 ID embedding 对新物品是随机向量——没有交互就没有信号。多模态推荐用 BERT 编码标题描述、CLIP 编码封面图像，将文本/图像映射到统一语义空间，新物品仅凭内容即可入索引，显著缓解物品冷启动。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "纯 ID 模型的语义缺失",
+      "body": "矩阵分解、双塔召回用 item_id 查 embedding 表。新 item 的 embedding 随机初始化，没有交互梯度就学不好——冷启动推荐只能推热门。\n\n物品天然携带多模态内容：电商有标题+主图，视频有封面+简介，音乐有专辑图+标签。这些内容蕴含语义，可用预训练模型提取，不依赖交互。"
+    },
+    {
+      "step": 2,
+      "title": "文本编码：BERT",
+      "body": "物品标题、描述、评论摘要输入 BERT（或 Sentence-BERT），取 [CLS] 或 mean pooling 得到文本向量 e_text ∈ R^d。BERT 在大规模语料预训练，「科幻」「悬疑」等语义已编码。\n\nAmazon Reviews 场景：商品 title + description 拼接输入，离线批量编码建索引，在线用户 query 或历史 title 同样编码后做 ANN 检索。",
+      "diagram": "flowchart LR\n  title[商品标题+描述] --> tok[BERT Tokenizer]\n  tok --> bert[BERT Encoder]\n  bert --> et[\"e_text ∈ R^768\"]"
+    },
+    {
+      "step": 3,
+      "title": "图像编码：CLIP",
+      "body": "CLIP 在 4 亿图文对上预训练，图像 encoder 与文本 encoder 映射到同一空间：语义相近的图文距离近。物品封面/海报过 CLIP image encoder 得 e_img。\n\n关键性质：e_img 与 e_text 可比——「红色运动鞋图片」与「running shoes」文本 embedding 接近。这支持跨模态检索：用户搜文本，召回图像相似的物品。",
+      "latex": {
+        "title": "CLIP 对比学习",
+        "latex": "\\mathcal{L}=-\\log\\frac{\\exp(\\mathrm{sim}(\\mathbf{e}_I,\\mathbf{e}_T)/\\tau)}{\\sum_j\\exp(\\mathrm{sim}(\\mathbf{e}_I,\\mathbf{e}_{T_j})/\\tau)}",
+        "explanation": "图文配对拉近、非配对推远；τ 为温度。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "多模态融合策略",
+      "body": "常见融合：① Early fusion：concat(e_text, e_img) 后过 MLP；② Late fusion：分别算 text-match 和 image-match 分数再加权；③ Attention fusion：学习动态权重 α·e_text + (1−α)·e_img，缺图时 α=1。\n\n工业实践：离线融合好 embedding 存向量库；精排阶段与 ID embedding、统计特征 concat 输入 DNN。",
+      "latex": {
+        "title": "融合 embedding",
+        "latex": "\\mathbf{e}_i=\\mathrm{Fusion}(\\mathbf{e}_i^{\\mathrm{text}},\\mathbf{e}_i^{\\mathrm{img}})=\\mathbf{W}[\\mathbf{e}_i^{\\mathrm{text}}\\|\\mathbf{e}_i^{\\mathrm{img}}]+\\mathbf{b}",
+        "explanation": "也可用 cross-attention 让两模态互相关注。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "冷启动：新物品仅凭内容入索引",
+      "body": "新商品上架 → 提取 title + 主图 → BERT + CLIP 编码 → 写入向量索引（Faiss/Milvus）。无需等待交互积累，立刻可被「内容相似」的用户历史召回。\n\n对比：纯 ID 模型需数百次曝光才学好 embedding；多模态模型 Day-0 即可参与排序。电商大促海量新品上架场景尤为关键。",
+      "diagram": "flowchart TD\n  new[新商品上架] --> enc[离线 BERT+CLIP 编码]\n  enc --> index[写入 ANN 索引]\n  index --> recall[Day-0 可召回]"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：双塔多模态融合",
+      "body": "下面演示文本/图像 embedding 的 concat 融合与余弦检索——真实系统中 encoder 替换为 BERT/CLIP 即可。",
+      "code": {
+        "title": "多模态物品 embedding 融合",
+        "language": "python",
+        "code": "import numpy as np\n\ndef fuse_embeddings(e_text, e_img, W=None):\n    \"\"\"Early fusion: concat + 线性投影\"\"\"\n    if e_img is None:\n        return e_text  # 缺图时退化为纯文本\n    concat = np.concatenate([e_text, e_img])\n    if W is None:\n        W = np.eye(len(concat))[: e_text.shape[0]]  # 简化：取文本维\n    return W @ concat\n\n# 用户历史物品的融合 embedding 平均 → profile\ndef user_profile(history_embs):\n    return np.mean(history_embs, axis=0)\n\ndef recommend(profile, candidate_embs, k=10):\n    sims = candidate_embs @ profile / (\n        np.linalg.norm(candidate_embs, axis=1) * np.linalg.norm(profile) + 1e-9\n    )\n    return np.argsort(-sims)[:k]\n\n# 新物品只要有 text/image 编码，即可进入 candidate_embs"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "纯 ID 模型的语义缺失",
+      "description": "矩阵分解、双塔召回用 item_id 查 embedding 表。新 item 的 embedding 随机初始化，没有交互梯度就学不好——冷启动推荐只能推热门"
+    },
+    {
+      "id": "2",
+      "label": "文本编码：BERT",
+      "description": "物品标题、描述、评论摘要输入 BERT（或 Sentence-BERT），取 [CLS] 或 mean pooling 得到文本向量 e_text ∈ R^d。"
+    },
+    {
+      "id": "3",
+      "label": "图像编码：CLIP",
+      "description": "CLIP 在 4 亿图文对上预训练，图像 encoder 与文本 encoder 映射到同一空间：语义相近的图文距离近。物品封面/海报过 CLIP image "
+    },
+    {
+      "id": "4",
+      "label": "多模态融合策略",
+      "description": "常见融合：① Early fusion：concat(e_text, e_img) 后过 MLP；② Late fusion：分别算 text-match 和 "
+    },
+    {
+      "id": "5",
+      "label": "冷启动：新物品仅凭内容入索引",
+      "description": "新商品上架 → 提取 title + 主图 → BERT + CLIP 编码 → 写入向量索引（Faiss/Milvus）。无需等待交互积累，立刻可被「内容相似"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：双塔多模态融合",
+      "description": "下面演示文本/图像 embedding 的 concat 融合与余弦检索——真实系统中 encoder 替换为 BERT/CLIP 即可。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  text[标题/描述] --> bert[BERT Text Encoder]\n  image[封面图] --> clip[CLIP Image Encoder]\n  bert --> fuse[融合层]\n  clip --> fuse\n  fuse --> emb[物品多模态 embedding]\n  emb --> rec[向量召回/精排]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

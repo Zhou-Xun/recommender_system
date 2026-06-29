@@ -1,0 +1,104 @@
+{
+  "slug": "pnn",
+  "name": "PNN",
+  "name_en": "Product-based Neural Network",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "deep",
+    "product-layer"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "Product 层显式建模特征内积/外积交叉。",
+  "intuition": "Product-based Neural Network（PNN）在 DNN 输入层加入 Product 层，用内积（IPNN）或外积（OPNN）显式建模 embedding 间二阶交互，再与线性项拼接送入 MLP 预测 CTR。",
+  "overview": "Product-based Neural Network（PNN）在 DNN 输入层加入 Product 层，用内积（IPNN）或外积（OPNN）显式建模 embedding 间二阶交互，再与线性项拼接送入 MLP 预测 CTR。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "拼接 embedding 的交叉瓶颈",
+      "body": "早期 CTR 深度模型把各域 embedding 直接 concat 进 MLP。浅层 MLP 对交叉建模弱，需很深很宽才学到「域 A × 域 B」模式，Criteo 规模下难训且易过拟合。\n\nPNN 主张：在进 MLP 前用 Product 层显式生成二阶交互信号，减轻深层负担。"
+    },
+    {
+      "step": 2,
+      "title": "IPNN：内积积层",
+      "body": "Inner Product NN 对所有域对 (i,j) 计算 g(e_i,e_j)=⟨e_i,e_j⟩，得到 C(m,2) 个标量，与原始 embedding 拼接后进 MLP。与 FM 二阶项思想相近，但 PNN 用 MLP 再加工交叉标量，表达更灵活。\n\n参数量：积层无额外权重（仅内积），主要参数在后续 MLP。",
+      "latex": {
+        "title": "IPNN 内积",
+        "latex": "g(\\mathbf{e}_i,\\mathbf{e}_j)=\\langle\\mathbf{e}_i,\\mathbf{e}_j\\rangle",
+        "explanation": "每对域一个标量交叉特征。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "OPNN：外积积层",
+      "body": "Outer Product NN 计算 e_i⊗e_j（k×k 矩阵或展平），保留更多交叉维度信息，表达力强于 IPNN，但维度 O(m²k²) 膨胀，需线性压缩层。\n\n实践中 IPNN 更常用；OPNN 适合域数 m 较小场景。",
+      "latex": {
+        "title": "OPNN 外积",
+        "latex": "g(\\mathbf{e}_i,\\mathbf{e}_j)=\\mathbf{e}_i\\mathbf{e}_j^\\top",
+        "explanation": "外积产生矩阵型交叉，需后续降维。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "与 FM、NFM 的关系",
+      "body": "FM：O(kn) 闭式二阶，无 MLP。PNN：显式积层 + MLP 学高阶。NFM：用 bi-interaction pooling 把 FM 式交叉压成向量再 MLP——可看作 PNN 的改进折中。\n\nDeepFM 用 FM 支路 + DNN 并行；PNN 用 Product 层增强单路 DNN。"
+    },
+    {
+      "step": 5,
+      "title": "Criteo 实现要点",
+      "body": "m=39 域时 IPNN 产生 741 个交叉标量，拼接 39×k embedding 后 MLP 输入维适中。k=10、MLP [512,256] 为常见配置。\n\n注意积层与 FM 二阶信息重叠，若同时用 FM 支路可能冗余；DeepFM 是更主流的并行架构。",
+      "code": {
+        "title": "IPNN 域对內积",
+        "language": "python",
+        "file_ref": "ml/models/pnn.py",
+        "code": "import torch\n\ndef ipnn_products(embeddings):\n    # embeddings: list of (B, k), length m\n    products = []\n    for i in range(len(embeddings)):\n        for j in range(i + 1, len(embeddings)):\n            products.append((embeddings[i] * embeddings[j]).sum(dim=1, keepdim=True))\n    return torch.cat(products, dim=1)  # (B, m*(m-1)/2)"
+      }
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "拼接 embedding 的交叉瓶颈",
+      "description": "早期 CTR 深度模型把各域 embedding 直接 concat 进 MLP。浅层 MLP 对交叉建模弱，需很深很宽才学到「域 A × 域 B」模式，Cri"
+    },
+    {
+      "id": "2",
+      "label": "IPNN：内积积层",
+      "description": "Inner Product NN 对所有域对 (i,j) 计算 g(e_i,e_j)=⟨e_i,e_j⟩，得到 C(m,2) 个标量，与原始 embedding"
+    },
+    {
+      "id": "3",
+      "label": "OPNN：外积积层",
+      "description": "Outer Product NN 计算 e_i⊗e_j（k×k 矩阵或展平），保留更多交叉维度信息，表达力强于 IPNN，但维度 O(m²k²) 膨胀，需线性压"
+    },
+    {
+      "id": "4",
+      "label": "与 FM、NFM 的关系",
+      "description": "FM：O(kn) 闭式二阶，无 MLP。PNN：显式积层 + MLP 学高阶。NFM：用 bi-interaction pooling 把 FM 式交叉压成向量"
+    },
+    {
+      "id": "5",
+      "label": "Criteo 实现要点",
+      "description": "m=39 域时 IPNN 产生 741 个交叉标量，拼接 39×k embedding 后 MLP 输入维适中。k=10、MLP [512,256] 为常见配置"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  emb[各域 Embedding] --> linear[Linear 一阶]\n  emb --> prod[Product 内积/外积]\n  linear --> concat[拼接]\n  prod --> concat\n  concat --> mlp[MLP]\n  mlp --> ctr[CTR]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

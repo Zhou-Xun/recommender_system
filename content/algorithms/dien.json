@@ -1,0 +1,117 @@
+{
+  "slug": "dien",
+  "name": "DIEN",
+  "name_en": "Deep Interest Evolution Network",
+  "category": "sequential",
+  "difficulty": "expert",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "attention",
+    "GRU"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "兴趣演化 GRU + 注意力。",
+  "intuition": "DIEN（Deep Interest Evolution Network, Zhou et al., 2019）在 DIN 基础上进一步建模兴趣如何随时间演化：先用 GRU 提取兴趣状态序列，再用 AUGRU（Attention-based GRU）在候选相关门控下演化兴趣，抑制与当前候选无关的历史对演化轨迹的干扰。",
+  "overview": "DIEN（Deep Interest Evolution Network, Zhou et al., 2019）在 DIN 基础上进一步建模兴趣如何随时间演化：先用 GRU 提取兴趣状态序列，再用 AUGRU（Attention-based GRU）在候选相关门控下演化兴趣，抑制与当前候选无关的历史对演化轨迹的干扰。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "DIN 的局限：缺少兴趣演化",
+      "body": "DIN 用注意力从静态历史 embedding 中抽取与候选相关的兴趣，但历史行为本身被当作独立向量，未建模「兴趣如何随行为序列演变」。例如用户先浏览入门相机、再浏览进阶镜头、最后浏览专业三脚架，兴趣从「入门」向「专业」演化——这种时序动态对预测「是否点击高端器材广告」至关重要。\n\nDIEN 提出两阶段结构：Interest Extraction 用 GRU 把行为序列编码为兴趣状态轨迹；Interest Evolution 用 AUGRU 在候选引导下演化该轨迹，得到与当前预测任务对齐的最终兴趣表示。",
+      "diagram": "flowchart LR\n  din[DIN: 静态加权历史] --> gap[无演化建模]\n  dien[DIEN: GRU + AUGRU] --> evolve[兴趣随序列演化]"
+    },
+    {
+      "step": 2,
+      "title": "Interest Extractor：兴趣提取 GRU",
+      "body": "第一层 GRU 逐步摄入用户行为 embedding 序列 [e₁, e₂, …, e_K]，产生隐状态序列 [h₁, h₂, …, h_K]，每个 hₜ 表示「看到前 t 个行为后的兴趣状态」。与 GRU4Rec 类似，但这是 CTR 场景下的用户长期行为序列（跨 session），而非单次会话。\n\n提取出的状态序列保留了时序信息，为后续演化模块提供输入。若仅用 DIN 式 attention 跳过 GRU，会丢失「兴趣逐步加深或转移」的轨迹信息。",
+      "latex": {
+        "title": "兴趣提取",
+        "latex": "\\mathbf{h}_t = \\mathrm{GRU}(\\mathbf{h}_{t-1}, \\mathbf{e}_t), \\quad t=1,\\ldots,K",
+        "explanation": "h_t 为第 t 步后的兴趣状态，e_t 为第 t 个行为的 embedding。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Interest Evolving：AUGRU",
+      "body": "标准 GRU 在演化兴趣时，对所有历史状态一视同仁地更新。AUGRU（Attention-based GRU）引入候选相关的注意力门 aₜ：更新公式 h'ₜ = (1−aₜ)⊙h'ₜ₋₁ + aₜ⊙hₜ，其中 aₜ 由候选广告与第 t 步状态的局部激活单元输出，取值在 [0,1]。\n\n当 aₜ 接近 0 时，第 t 步兴趣状态被抑制，不进入演化链；aₜ 接近 1 时，该步强烈影响最终兴趣。这使演化轨迹「围绕候选广告」弯曲，而非忠实复现全部历史。",
+      "latex": {
+        "title": "AUGRU 更新",
+        "latex": "\\mathbf{h}_t' = (1 - a_t) \\odot \\mathbf{h}_{t-1}' + a_t \\odot \\mathbf{h}_t, \\quad a_t = f_{\\mathrm{attn}}(\\mathbf{h}_t, \\mathbf{a})",
+        "explanation": "a_t 为候选 a 相关的标量门控；⊙ 为逐元素积；h_t 来自 Interest Extractor。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "候选相关门控的细节",
+      "body": "注意力得分 aₜ 的计算复用 DIN 的局部激活思想：用 [hₜ, a, hₜ−a, hₜ⊙a] 过小 MLP 得到与候选的相关性，再归一化或经 sigmoid 映射为门控值。与 DIN 的区别在于：DIN 用注意力做 pooling；DIEN 用注意力控制 GRU 演化路径，保留时序结构。\n\n最终兴趣表示取 AUGRU 最后一步输出 h'_K，或与 DIN 式 attention pooling 结合，再与其他特征拼接送入 MLP 预测 CTR。",
+      "diagram": "flowchart TB\n  ht[h_t 提取状态] --> gate[计算 a_t]\n  cand[a 候选] --> gate\n  gate --> augru[AUGRU 门控更新]\n  hprev[h'_t-1] --> augru\n  augru --> hnext[h'_t]"
+    },
+    {
+      "step": 5,
+      "title": "与 DIN 的对比总结",
+      "body": "DIN：历史 embedding → 候选注意力 pooling → 兴趣向量（无显式时序演化）。DIEN：历史 embedding → GRU 提取状态序列 → AUGRU 候选门控演化 → 最终兴趣（显式建模演化路径）。\n\nDIEN 参数量与计算量高于 DIN，在行为序列较长、兴趣明显阶段性变化的场景（如电商大件购买决策）收益更大。两者均为阿里巴巴广告团队提出，代表工业 CTR 模型从「特征工程」到「目标感知兴趣建模」的演进。"
+    },
+    {
+      "step": 6,
+      "title": "训练与工程注意点",
+      "body": "DIEN 与 DIN 共享相同的 CTR 训练目标（logloss）和样本构造；需对极长序列截断并注意 padding mask 在 GRU 与 AUGRU 中的传递。AUGRU 的门控梯度若处理不当可能衰减，实践中常与 LayerNorm、残差连接配合。\n\n后续工作 DSIN（Deep Session Interest Network）将 DIEN 思想推向 session 层级；MIMN 用记忆网络处理超长序列——理解 DIEN 是阅读这些扩展的基础。"
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "DIN 的局限：缺少兴趣演化",
+      "description": "DIN 用注意力从静态历史 embedding 中抽取与候选相关的兴趣，但历史行为本身被当作独立向量，未建模「兴趣如何随行为序列演变」。例如用户先浏览入门相机、"
+    },
+    {
+      "id": "2",
+      "label": "Interest Extractor：兴趣提取 GRU",
+      "description": "第一层 GRU 逐步摄入用户行为 embedding 序列 [e₁, e₂, …, e_K]，产生隐状态序列 [h₁, h₂, …, h_K]，每个 hₜ 表示"
+    },
+    {
+      "id": "3",
+      "label": "Interest Evolving：AUGRU",
+      "description": "标准 GRU 在演化兴趣时，对所有历史状态一视同仁地更新。AUGRU（Attention-based GRU）引入候选相关的注意力门 aₜ：更新公式 h'ₜ ="
+    },
+    {
+      "id": "4",
+      "label": "候选相关门控的细节",
+      "description": "注意力得分 aₜ 的计算复用 DIN 的局部激活思想：用 [hₜ, a, hₜ−a, hₜ⊙a] 过小 MLP 得到与候选的相关性，再归一化或经 sigmoid"
+    },
+    {
+      "id": "5",
+      "label": "与 DIN 的对比总结",
+      "description": "DIN：历史 embedding → 候选注意力 pooling → 兴趣向量（无显式时序演化）。DIEN：历史 embedding → GRU 提取状态序列 "
+    },
+    {
+      "id": "6",
+      "label": "训练与工程注意点",
+      "description": "DIEN 与 DIN 共享相同的 CTR 训练目标（logloss）和样本构造；需对极长序列截断并注意 padding mask 在 GRU 与 AUGRU 中"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  beh[行为序列] --> ie[Interest Extractor GRU]\n  ie --> states[兴趣状态序列]\n  cand[候选广告] --> attn[注意力得分]\n  states --> aue[Interest Evolving AUGRU]\n  attn --> aue\n  aue --> final[最终兴趣状态]\n  final --> mlp[CTR MLP]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/dien.py\n# Deep Interest Evolution Network",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

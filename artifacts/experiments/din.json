@@ -1,0 +1,69 @@
+{
+  "algorithm": "din",
+  "dataset": "movielens-1m",
+  "split": "reference metrics (concept demo)",
+  "metrics": [
+    {
+      "name": "AUC",
+      "value": 0.812,
+      "higher_is_better": true
+    },
+    {
+      "name": "LogLoss",
+      "value": 0.376,
+      "higher_is_better": false
+    },
+    {
+      "name": "Recall@10",
+      "value": 0.148,
+      "higher_is_better": true
+    }
+  ],
+  "training_config": {
+    "mode": "precomputed",
+    "dataset": "movielens-1m"
+  },
+  "training_curve": [
+    {
+      "epoch": 1,
+      "loss": 0.5
+    },
+    {
+      "epoch": 2,
+      "loss": 0.48
+    },
+    {
+      "epoch": 3,
+      "loss": 0.46
+    },
+    {
+      "epoch": 4,
+      "loss": 0.44
+    },
+    {
+      "epoch": 5,
+      "loss": 0.42
+    },
+    {
+      "epoch": 6,
+      "loss": 0.4
+    },
+    {
+      "epoch": 7,
+      "loss": 0.38
+    },
+    {
+      "epoch": 8,
+      "loss": 0.36
+    },
+    {
+      "epoch": 9,
+      "loss": 0.33999999999999997
+    },
+    {
+      "epoch": 10,
+      "loss": 0.32
+    }
+  ],
+  "is_precomputed": true
+}

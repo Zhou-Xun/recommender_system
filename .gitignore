@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Data (user downloads)
+data/raw/
+data/processed/*.db
+data/processed/*.csv
+!data/processed/.gitkeep
+
+# Build
+frontend/dist/
+artifacts/runtime_cache/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Logs
+*.log

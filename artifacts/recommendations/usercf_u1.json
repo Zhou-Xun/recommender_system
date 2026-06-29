@@ -1,0 +1,66 @@
+{
+  "algorithm": "usercf",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 39,
+      "title": "Clueless (1995)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 252,
+      "title": "I.Q. (1994)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 318,
+      "title": "Shawshank Redemption, The (1994)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 543,
+      "title": "So I Married an Axe Murderer (1993)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 597,
+      "title": "Pretty Woman (1990)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 733,
+      "title": "Rock, The (1996)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 741,
+      "title": "Ghost in the Shell (Kokaku kidotai) (1995)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 904,
+      "title": "Rear Window (1954)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 912,
+      "title": "Casablanca (1942)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    },
+    {
+      "item_id": 920,
+      "title": "Gone with the Wind (1939)",
+      "score": 5.0,
+      "reason": "usercf prediction"
+    }
+  ]
+}

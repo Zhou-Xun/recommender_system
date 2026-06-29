@@ -1,0 +1,66 @@
+{
+  "algorithm": "itemcf",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 3209,
+      "title": "Loves of Carmen, The (1948)",
+      "score": 5.000000000000001,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 626,
+      "title": "Thin Line Between Love and Hate, A (1996)",
+      "score": 5.0,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 1915,
+      "title": "Voyage to the Beginning of the World (1997)",
+      "score": 5.0,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 2038,
+      "title": "Cat from Outer Space, The (1978)",
+      "score": 5.0,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 3137,
+      "title": "Sea Wolves, The (1980)",
+      "score": 4.850094701667956,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 560,
+      "title": "Beans of Egypt, Maine, The (1994)",
+      "score": 4.831476505959392,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 439,
+      "title": "Dangerous Game (1993)",
+      "score": 4.826151257558041,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 3184,
+      "title": "Montana (1998)",
+      "score": 4.8220270314641525,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 2635,
+      "title": "Mummy's Curse, The (1944)",
+      "score": 4.8216645846657595,
+      "reason": "itemcf prediction"
+    },
+    {
+      "item_id": 2636,
+      "title": "Mummy's Ghost, The (1944)",
+      "score": 4.818479574512907,
+      "reason": "itemcf prediction"
+    }
+  ]
+}

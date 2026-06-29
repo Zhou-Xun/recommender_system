@@ -1,0 +1,28 @@
+{
+  "dataset": "movielens-1m",
+  "algorithms": [
+    "popular",
+    "random",
+    "usercf",
+    "itemcf",
+    "funksvd",
+    "lr",
+    "fm",
+    "neumf",
+    "wide-deep",
+    "deepfm",
+    "din",
+    "dien",
+    "sasrec",
+    "bert4rec",
+    "lightgcn",
+    "bpr",
+    "ffm",
+    "dcn",
+    "gbdt-lr",
+    "pnn",
+    "xdeepfm",
+    "two-tower",
+    "content-based"
+  ]
+}

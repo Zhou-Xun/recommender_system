@@ -1,0 +1,109 @@
+{
+  "slug": "wide-deep",
+  "name": "Wide & Deep",
+  "name_en": "Wide and Deep Learning",
+  "category": "ctr-ranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m",
+    "criteo"
+  ],
+  "tags": [
+    "deep"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "Wide 记忆 + Deep 泛化，Google Play 经典架构。",
+  "intuition": "Wide & Deep（Google, 2016）并行「记忆」与「泛化」两路：Wide 线性层 + FTRL 记住高频规则交叉，Deep 用 Embedding+MLP 泛化到未见组合，联合训练 CTR，是应用商店推荐的经典架构。",
+  "overview": "Wide & Deep（Google, 2016）并行「记忆」与「泛化」两路：Wide 线性层 + FTRL 记住高频规则交叉，Deep 用 Embedding+MLP 泛化到未见组合，联合训练 CTR，是应用商店推荐的经典架构。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "记忆 vs 泛化：两路缺一不可",
+      "body": "「记忆」指记住训练集中频繁出现的特征组合——用户已安装 App A 时看到推荐 A 相关广告 CTR 极高。「泛化」指对罕见或未见过组合仍能合理预测——新用户、新广告、新交叉。\n\n纯 LR（Wide）记忆强但难泛化；纯 DNN 泛化强但可能欠拟合关键共现（梯度被稀释）。Wide&Deep 让两路 logit 相加，各擅所长。"
+    },
+    {
+      "step": 2,
+      "title": "Wide：交叉特征 + FTRL 稀疏学习",
+      "body": "Wide 输入人工或哈希的交叉特征，如「installed_app=YouTube × impression_app=游戏」。维度极高、极度稀疏，适合 FTRL-Proximal 在线学习：L1 正则使无用交叉权重精确为 0，只保留有信号的规则。\n\nGoogle Play 场景中，Wide 记住「老用户+特定安装组合」的强规则；这类规则对收入敏感，不能全靠 DNN 黑盒拟合。",
+      "latex": {
+        "title": "Wide 通路",
+        "latex": "y_{\\mathrm{wide}}=\\mathbf{w}_{\\mathrm{wide}}^\\top\\mathbf{x}_{\\mathrm{cross}}",
+        "explanation": "x_cross 为显式/哈希交叉特征的稀疏向量；w 由 FTRL 更新。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "Deep：Embedding + MLP 泛化",
+      "body": "类别特征（user_id、app_id、语言等）各查 k 维 embedding，拼接后送入多层全连接 + ReLU。DNN 通过共享 embedding 在相似用户/物品间迁移，对低频 ID 与新颖组合更鲁棒。\n\nDeep 不依赖人工交叉，低层神经元可学到非线性组合；但需要足够数据，且可解释性弱于 Wide 的显式规则。",
+      "latex": {
+        "title": "Deep 通路",
+        "latex": "y_{\\mathrm{deep}}=\\mathrm{MLP}\\!\\left([\\mathbf{e}_1;\\mathbf{e}_2;\\ldots;\\mathbf{e}_m]\\right)",
+        "explanation": "各域 embedding 拼接后过 MLP 得到标量 logit。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "联合训练：一个 LogLoss，两路梯度",
+      "body": "最终 P(click)=σ(y_wide + y_deep)。反向传播时 Wide 的 w 与 Deep 的 embedding、MLP 权重同时更新——Deep 学得不好时 Wide 可兜底，反之亦然。\n\n工程上可对 Wide 用 FTRL、对 Deep 用 Adam，学习率与正则分开调；导出时两路 logit 相加再 sigmoid。",
+      "latex": {
+        "title": "Wide & Deep",
+        "latex": "P(\\mathrm{click})=\\sigma\\!\\left(\\mathbf{w}_{\\mathrm{wide}}^\\top\\mathbf{x}_{\\mathrm{wide}}+\\mathrm{MLP}(\\mathbf{x}_{\\mathrm{deep}})\\right)",
+        "explanation": "两路 logit 相加；联合最小化 LogLoss。"
+      },
+      "code": {
+        "title": "联合前向（PyTorch 示意）",
+        "language": "python",
+        "file_ref": "ml/models/wide-deep.py",
+        "code": "import torch\nimport torch.nn as nn\n\nclass WideDeep(nn.Module):\n    def __init__(self, n_wide, field_dims, emb_dim=16, hidden=(256, 128)):\n        super().__init__()\n        self.wide = nn.Linear(n_wide, 1, bias=False)\n        self.embeddings = nn.ModuleList([nn.Embedding(n, emb_dim) for n in field_dims])\n        layers, d = [], emb_dim * len(field_dims)\n        for h in hidden:\n            layers += [nn.Linear(d, h), nn.ReLU()]\n            d = h\n        layers.append(nn.Linear(d, 1))\n        self.deep = nn.Sequential(*layers)\n\n    def forward(self, x_wide, x_deep):\n        wide_out = self.wide(x_wide.float())  # (B, 1)\n        embs = [emb(x_deep[:, i]) for i, emb in enumerate(self.embeddings)]\n        deep_out = self.deep(torch.cat(embs, dim=1))\n        return torch.sigmoid(wide_out + deep_out)"
+      }
+    },
+    {
+      "step": 5,
+      "title": "Criteo / MovieLens 上的实践要点",
+      "body": "Criteo：Wide 用「用户历史点击过的广告商 × 当前广告商」等哈希交叉；Deep 用 39 域 embedding。MovieLens 二值 CTR：Wide 可设 user×item 哈希；Deep 用 user/item/genre embedding。\n\n评估除 AUC 外关注 serving 延迟：Wide 稀疏点积快，Deep 需 embedding 查表 + MLP。后续 DeepFM 将 FM 并入 Deep 侧，减少手工 Wide 特征工程。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "记忆 vs 泛化：两路缺一不可",
+      "description": "「记忆」指记住训练集中频繁出现的特征组合——用户已安装 App A 时看到推荐 A 相关广告 CTR 极高。「泛化」指对罕见或未见过组合仍能合理预测——新用户、"
+    },
+    {
+      "id": "2",
+      "label": "Wide：交叉特征 + FTRL 稀疏学习",
+      "description": "Wide 输入人工或哈希的交叉特征，如「installed_app=YouTube × impression_app=游戏」。维度极高、极度稀疏，适合 FTRL"
+    },
+    {
+      "id": "3",
+      "label": "Deep：Embedding + MLP 泛化",
+      "description": "类别特征（user_id、app_id、语言等）各查 k 维 embedding，拼接后送入多层全连接 + ReLU。DNN 通过共享 embedding 在相"
+    },
+    {
+      "id": "4",
+      "label": "联合训练：一个 LogLoss，两路梯度",
+      "description": "最终 P(click)=σ(y_wide + y_deep)。反向传播时 Wide 的 w 与 Deep 的 embedding、MLP 权重同时更新——Dee"
+    },
+    {
+      "id": "5",
+      "label": "Criteo / MovieLens 上的实践要点",
+      "description": "Criteo：Wide 用「用户历史点击过的广告商 × 当前广告商」等哈希交叉；Deep 用 39 域 embedding。MovieLens 二值 CTR：W"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph feat [输入]\n    cat[类别特征 user/app/context]\n    cross_feat[交叉特征 installed×impression]\n  end\n  subgraph wide [Wide 记忆通路]\n    cross_feat --> wlin[Linear + FTRL]\n  end\n  subgraph deep [Deep 泛化通路]\n    cat --> emb[Embedding 16~64维]\n    emb --> h1[FC 256]\n    h1 --> h2[FC 128]\n    h2 --> hout[FC 1]\n  end\n  wlin --> add((+))\n  hout --> add\n  add --> sig[Sigmoid]\n  sig --> ctr[CTR]",
+  "code_blocks": [],
+  "related": [
+    "deepfm",
+    "dcn"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

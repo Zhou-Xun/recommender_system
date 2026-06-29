@@ -1,0 +1,36 @@
+{
+  "algorithm": "sr-gnn",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 1,
+      "title": "Toy Story (1995)",
+      "score": 0.75,
+      "reason": "概念算法教学样例"
+    },
+    {
+      "item_id": 2,
+      "title": "Jumanji (1995)",
+      "score": 0.71,
+      "reason": "概念算法教学样例"
+    },
+    {
+      "item_id": 3,
+      "title": "Grumpier Old Men (1995)",
+      "score": 0.67,
+      "reason": "概念算法教学样例"
+    },
+    {
+      "item_id": 4,
+      "title": "Waiting to Exhale (1995)",
+      "score": 0.63,
+      "reason": "概念算法教学样例"
+    },
+    {
+      "item_id": 5,
+      "title": "Father of the Bride Part II (1995)",
+      "score": 0.59,
+      "reason": "概念算法教学样例"
+    }
+  ]
+}

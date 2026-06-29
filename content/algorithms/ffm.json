@@ -1,0 +1,99 @@
+{
+  "slug": "ffm",
+  "name": "FFM",
+  "name_en": "Field-aware Factorization Machines",
+  "category": "feature-crossing",
+  "difficulty": "advanced",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "crossing",
+    "field"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "按特征域区分隐向量，交叉更精细。",
+  "intuition": "Field-aware Factorization Machine（FFM）为每个特征按「对方域」维护多份隐向量，使 user×ad 与 user×context 使用不同交叉空间，在 Criteo 等多域广告数据上比 FM 更精细，代价是参数量 O(nfk)。",
+  "overview": "Field-aware Factorization Machine（FFM）为每个特征按「对方域」维护多份隐向量，使 user×ad 与 user×context 使用不同交叉空间，在 Criteo 等多域广告数据上比 FM 更精细，代价是参数量 O(nfk)。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "Field 概念：同一域 vs 不同域",
+      "body": "Criteo 特征分属不同语义域（field）：用户侧（性别、历史 App）、广告侧（创意 ID、类目）、上下文（时段、设备）。FM 每个特征只有一份 v_i，与任何 j 交叉都用同一向量——隐含「交叉方式应一致」的强假设。\n\n实际上 user×ad 的协同模式与 user×hour 的时段模式完全不同。FFM 引入 field 标签 f(i)，交叉 (i,j) 时 i 使用针对域 f(j) 的向量 v_{i,f(j)}，j 使用 v_{j,f(i)}，实现域感知的交叉。"
+    },
+    {
+      "step": 2,
+      "title": "域感知向量：为何要多套 embedding",
+      "body": "特征 i 属于域 f_i。当 i 与 j（域 f_j）交叉时，用 ⟨v_{i,f_j}, v_{j,f_i}⟩，而非 FM 的 ⟨v_i,v_j⟩。即同一用户 ID 在与「广告域」交叉时一套表示，与「上下文域」交叉时另一套。\n\n参数量：n 个特征、f 个 field、k 维，最坏 O(nfk)。Criteo f=39，k=4–8 仍可接受；竞赛冠军方案常用 FFM + 工程裁剪（只交叉部分域对）。",
+      "latex": {
+        "title": "FFM 二阶项",
+        "latex": "\\sum_{f_1=1}^{F}\\sum_{f_2=f_1+1}^{F}\\sum_{i\\in\\mathcal{F}_{f_1}}\\sum_{j\\in\\mathcal{F}_{f_2}}\\langle\\mathbf{v}_{i,f_2},\\mathbf{v}_{j,f_1}\\rangle x_i x_j",
+        "explanation": "特征 i 用域 f_2 的向量与 j 交叉；j 用域 f_1 的向量与 i 交叉。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "复杂度 O(nfk) 与训练",
+      "body": "FFM 失去 FM 的 O(kn) 全局闭式——不同 field 对需分别累加，实现上按域对组织循环。训练仍用 LogLoss + SGD；负采样与 field 平衡在 Criteo 上很重要。\n\n内存：user_id 类高基数特征在 f 个 field 上有 f 份 k 维向量，存储是 FM 的 f 倍。工业界部分场景用「只对关键域对开 FFM、其余用 FM」折中。"
+    },
+    {
+      "step": 4,
+      "title": "Criteo 示例：哪些域该交叉",
+      "body": "强信号常来自 Ad×User-history、Ad×Site/App、Context×Ad。全 39 域两两 FFM 仍贵，实践中用领域知识筛 domain pair，或对低基数域全交叉、高基数 ID 域哈希降维后再 FFM。\n\n相对 FM，FFM 在 Criteo AUC 常提升 0.001–0.003（绝对值），在百亿流量下收益显著，故曾长期是竞赛标配。"
+    },
+    {
+      "step": 5,
+      "title": "与 FM、DeepFM 的选型",
+      "body": "FM：快、省、泛化好，适合基线与资源紧场景。FFM：多域广告 CTR 精度更高，成本 O(nfk)。DeepFM：用共享 embedding + DNN 学高阶非线性，部分替代 FFM 的精细二阶。\n\n理解 FFM 后，Field 思想也出现在 AutoInt（域为 token）、xDeepFM（field-wise embedding 矩阵）等模型中。"
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "Field 概念：同一域 vs 不同域",
+      "description": "Criteo 特征分属不同语义域（field）：用户侧（性别、历史 App）、广告侧（创意 ID、类目）、上下文（时段、设备）。FM 每个特征只有一份 v_i，"
+    },
+    {
+      "id": "2",
+      "label": "域感知向量：为何要多套 embedding",
+      "description": "特征 i 属于域 f_i。当 i 与 j（域 f_j）交叉时，用 ⟨v_{i,f_j}, v_{j,f_i}⟩，而非 FM 的 ⟨v_i,v_j⟩。即同一用户 "
+    },
+    {
+      "id": "3",
+      "label": "复杂度 O(nfk) 与训练",
+      "description": "FFM 失去 FM 的 O(kn) 全局闭式——不同 field 对需分别累加，实现上按域对组织循环。训练仍用 LogLoss + SGD；负采样与 field"
+    },
+    {
+      "id": "4",
+      "label": "Criteo 示例：哪些域该交叉",
+      "description": "强信号常来自 Ad×User-history、Ad×Site/App、Context×Ad。全 39 域两两 FFM 仍贵，实践中用领域知识筛 domain p"
+    },
+    {
+      "id": "5",
+      "label": "与 FM、DeepFM 的选型",
+      "description": "FM：快、省、泛化好，适合基线与资源紧场景。FFM：多域广告 CTR 精度更高，成本 O(nfk)。DeepFM：用共享 embedding + DNN 学高阶"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph fields [特征域]\n    f1[\"field: User\"]\n    f2[\"field: Ad\"]\n    f3[\"field: Context\"]\n  end\n  f1 --> v12[\"v_user→Ad\"]\n  f2 --> v21[\"v_ad→User\"]\n  f1 --> v13[\"v_user→Ctx\"]\n  cross[\"⟨v_user→Ad, v_ad→User⟩\"] --> out[\"CTR\"]\n  v12 --> cross\n  v21 --> cross",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/ffm.py\n# Field-aware Factorization Machines",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

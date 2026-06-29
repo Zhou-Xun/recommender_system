@@ -1,0 +1,13 @@
+{
+  "slug": "criteo",
+  "name": "Criteo Display Ads",
+  "description": "大规模广告 CTR 基准数据集，13 个连续特征 + 26 个类别特征，适合 LR/FM/DeepFM/Wide&Deep 等 CTR 模型教学。",
+  "source_url": "https://www.kaggle.com/c/criteo-display-ad-challenge",
+  "license_note": "竞赛数据，仅限研究学习；请遵守 Kaggle 与 Criteo 使用条款。",
+  "fields": [
+    {"name": "label", "type": "binary", "description": "是否点击"},
+    {"name": "I1-I13", "type": "continuous", "description": "数值特征"},
+    {"name": "C1-C26", "type": "categorical", "description": "哈希后的类别特征"}
+  ],
+  "applicable_algorithms": ["lr", "fm", "ffm", "gbdt-lr", "pnn", "wide-deep", "deepfm", "dcn", "din", "autoint"]
+}

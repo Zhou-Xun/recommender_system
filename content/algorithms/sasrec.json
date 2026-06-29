@@ -1,0 +1,121 @@
+{
+  "slug": "sasrec",
+  "name": "SASRec",
+  "name_en": "Self-Attentive Sequential Recommendation",
+  "category": "sequential",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "transformer"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "Transformer 自注意力序列推荐。",
+  "intuition": "SASRec（Self-Attentive Sequential Recommendation, Kang & McAuley, 2018）用单向（因果）Transformer 自注意力建模用户行为序列：每个位置 attend 到其之前所有历史，预测下一物品。相比 RNN 更易并行训练，成为序列推荐领域的经典基线。",
+  "overview": "SASRec（Self-Attentive Sequential Recommendation, Kang & McAuley, 2018）用单向（因果）Transformer 自注意力建模用户行为序列：每个位置 attend 到其之前所有历史，预测下一物品。相比 RNN 更易并行训练，成为序列推荐领域的经典基线。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "序列推荐与 Next-Item 预测",
+      "body": "序列推荐把用户历史交互按时间排列为 S = [i₁, i₂, …, iₙ]，目标是估计 P(iₙ₊₁ | S)。与 FPMC 只利用上一物品不同，SASRec 让每个位置都能「看到」之前整段历史，从而捕捉长程依赖（如「先买奶粉→再买尿布→再买湿巾」的育儿链条）。\n\n训练采用 leave-one-out 或滑动窗口：对每个前缀 [i₁,…,iₜ] 预测 iₜ₊₁，一条长度为 n 的序列可产生 n−1 个训练样本，数据利用率高。",
+      "diagram": "flowchart LR\n  prefix[\"前缀 i_1..i_t\"] --> model[SASRec]\n  model --> pred[\"预测 i_{t+1}\"]"
+    },
+    {
+      "step": 2,
+      "title": "Item Embedding 与位置编码",
+      "body": "每个物品 ID 映射为 d 维向量，与 NLP Transformer 类似。由于自注意力本身不感知顺序，必须加入位置编码（Positional Encoding）区分「第 1 次点击」与「第 10 次点击」。SASRec 常用可学习的位置 embedding，与物品 embedding 相加后送入 Transformer。\n\n输入矩阵 X ∈ ℝ^{T×d} 的第 t 行为 xₜ = e_{iₜ} + pₜ，其中 pₜ 为第 t 个位置向量。Padding 位置用 mask 屏蔽，不参与注意力计算。",
+      "latex": {
+        "title": "输入表示",
+        "latex": "\\mathbf{x}_t = \\mathbf{E}_{\\mathrm{item}}[i_t] + \\mathbf{E}_{\\mathrm{pos}}[t]",
+        "explanation": "物品嵌入与位置嵌入逐元素相加，形成序列 token 表示。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "因果 Self-Attention",
+      "body": "标准 Self-Attention 让每个位置 attend 到序列中所有位置，训练时若用未来信息预测过去会泄漏标签。SASRec 使用因果（单向）掩码：位置 t 只能 attend 到位置 1,…,t，不能看到 t+1 及之后。\n\n计算上，Attention(Q,K,V) = softmax(QKᵀ/√d + M)V，其中 M 为上三角 −∞ 掩码矩阵。这使得第 t 个输出表示 hₜ 仅编码 [i₁,…,iₜ] 的信息，恰好用于预测 iₜ₊₁。",
+      "latex": {
+        "title": "因果 Self-Attention",
+        "latex": "\\mathrm{Attention}(\\mathbf{Q},\\mathbf{K},\\mathbf{V}) = \\mathrm{softmax}\\!\\left(\\frac{\\mathbf{Q}\\mathbf{K}^\\top}{\\sqrt{d}} + \\mathbf{M}\\right)\\mathbf{V}",
+        "explanation": "M_{ij} = -\\infty \\text{ 当 } j > i$，保证位置 i 不可见未来。"
+      },
+      "diagram": "flowchart TB\n  t1[pos 1] --> attn[Self-Attention]\n  t2[pos 2] --> attn\n  t3[pos 3] --> attn\n  mask[因果掩码 M] --> attn\n  attn --> out[各位置上下文表示]"
+    },
+    {
+      "step": 4,
+      "title": "Transformer Block 堆叠",
+      "body": "每个 Transformer Block 包含：① 多头因果 Self-Attention + 残差 + LayerNorm；② 逐位置前馈网络（FFN，通常两层 MLP）+ 残差 + LayerNorm。堆叠 L 层（如 L=2）后，感受野覆盖整个可见历史，且比单层 RNN 更易捕捉任意距离的依赖。\n\n与 BERT 不同，SASRec 不用双向注意力——推荐是「用过去预测未来」，因果性必须与任务对齐。层数过深可能过拟合短序列数据，实践中 L=2 往往已足够。"
+    },
+    {
+      "step": 5,
+      "title": "训练：交叉熵与负采样",
+      "body": "对每个位置 t，用 hₜ 与所有物品 embedding 做内积得 logits，对真实下一物品 iₜ₊₁ 做 Softmax 交叉熵。与 GRU4Rec 一样，全库 Softmax 昂贵，常用 in-batch negatives 或随机采样负样本配合 BPR/交叉熵。\n\n正则化方面，SASRec 对物品 embedding 矩阵做 L2 惩罚，并对注意力权重做 dropout，防止在小数据集上过拟合热门物品。",
+      "latex": {
+        "title": "Next-Item 损失",
+        "latex": "\\mathcal{L} = -\\sum_{t} \\ln \\frac{\\exp(\\mathbf{h}_t^\\top \\mathbf{e}_{i_{t+1}})}{\\sum_{i'} \\exp(\\mathbf{h}_t^\\top \\mathbf{e}_{i'})}",
+        "explanation": "h_t 为第 t 位 Transformer 输出；实践中分母只对采样物品求和。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "推理与评估",
+      "body": "推理时输入用户完整历史序列，取最后有效位置的输出 h_T 作为用户当前兴趣表示，与全库物品 embedding 做内积排序（或先召回再精排）。评估常用 Hit@K、NDCG@K、MRR——在留一法测试集上检验真实下一物品是否进入 Top-K。\n\nSASRec 开创了 Transformer 在推荐中的标准范式，后续 BERT4Rec 改为双向 MLM，S³-Rec 等加入自监督预训练，但 SASRec 因其简洁高效仍是必对比基线。"
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "序列推荐与 Next-Item 预测",
+      "description": "序列推荐把用户历史交互按时间排列为 S = [i₁, i₂, …, iₙ]，目标是估计 P(iₙ₊₁ | S)。与 FPMC 只利用上一物品不同，SASRec "
+    },
+    {
+      "id": "2",
+      "label": "Item Embedding 与位置编码",
+      "description": "每个物品 ID 映射为 d 维向量，与 NLP Transformer 类似。由于自注意力本身不感知顺序，必须加入位置编码（Positional Encodin"
+    },
+    {
+      "id": "3",
+      "label": "因果 Self-Attention",
+      "description": "标准 Self-Attention 让每个位置 attend 到序列中所有位置，训练时若用未来信息预测过去会泄漏标签。SASRec 使用因果（单向）掩码：位置 "
+    },
+    {
+      "id": "4",
+      "label": "Transformer Block 堆叠",
+      "description": "每个 Transformer Block 包含：① 多头因果 Self-Attention + 残差 + LayerNorm；② 逐位置前馈网络（FFN，通常两"
+    },
+    {
+      "id": "5",
+      "label": "训练：交叉熵与负采样",
+      "description": "对每个位置 t，用 hₜ 与所有物品 embedding 做内积得 logits，对真实下一物品 iₜ₊₁ 做 Softmax 交叉熵。与 GRU4Rec 一样"
+    },
+    {
+      "id": "6",
+      "label": "推理与评估",
+      "description": "推理时输入用户完整历史序列，取最后有效位置的输出 h_T 作为用户当前兴趣表示，与全库物品 embedding 做内积排序（或先召回再精排）。评估常用 Hit@"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  seq[物品序列] --> emb[Item + Position Embedding]\n  emb --> block1[Transformer Block ×L]\n  block1 --> mask[因果掩码]\n  mask --> h[各位置表示]\n  h --> dot[与候选物品点积]\n  dot --> next[下一跳概率]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/sasrec.py\n# Self-Attentive Sequential Recommendation",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

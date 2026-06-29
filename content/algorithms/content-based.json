@@ -1,0 +1,119 @@
+{
+  "slug": "content-based",
+  "name": "Content-Based",
+  "name_en": "Content-Based Filtering",
+  "category": "baselines",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "content"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "基于电影类型等内容特征匹配用户偏好。",
+  "intuition": "Content-Based 推荐不依赖「和你相似的用户」，而是把每部电影的类型、标签等内容编码成向量，再与用户历史偏好 profile 做相似度匹配。MovieLens 1M 提供 18 维 genres 多热向量——这是理解冷启动与信息茧房局限最直观的基线。",
+  "overview": "Content-Based 推荐不依赖「和你相似的用户」，而是把每部电影的类型、标签等内容编码成向量，再与用户历史偏好 profile 做相似度匹配。MovieLens 1M 提供 18 维 genres 多热向量——这是理解冷启动与信息茧房局限最直观的基线。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "物品侧：MovieLens 类型向量",
+      "body": "MovieLens 1M 为每部电影标注最多 3 个类型（Action、Comedy、Drama 等），共 18 类。工程上常用 multi-hot 向量 c_i ∈ {0,1}^{18}：出现过的类型置 1，其余为 0。\n\n与 UserCF 不同，content-based 只需要物品元数据，不需要其他用户的评分。新电影只要标注了类型，立刻就能进入候选池——这是它解决物品冷启动的核心优势。",
+      "diagram": "flowchart TB\n  movie[电影《Inception》] --> tags[Sci-Fi / Action / Thriller]\n  tags --> vec[\"c_i = [0,1,0,...,1,0] 18维多热\"]",
+      "latex": {
+        "title": "物品内容向量",
+        "latex": "\\mathbf{c}_i \\in \\{0,1\\}^{|G|},\\quad |G|=18\\ \\text{(MovieLens genres)}",
+        "explanation": "G 为类型集合；多热编码让「动作+科幻」与「纯动作」在向量空间里可区分。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "用户侧：从历史构建偏好 profile",
+      "body": "给定用户 u 的历史喜欢集合 I_u（如评分 ≥ 4 的电影），将其内容向量聚合为用户偏好向量 p_u。最简单是等权平均；也可按评分加权，高分电影贡献更大。\n\n直觉：若 u 看过大量 Sci-Fi 与 Thriller，p_u 在这些维度上值高，未看过的同类型电影自然相似度高。profile 完全由 u 自己的历史决定，与邻居用户无关。",
+      "latex": {
+        "title": "用户 profile（评分加权）",
+        "latex": "\\mathbf{p}_u=\\frac{\\sum_{i\\in I_u} w_{ui}\\,\\mathbf{c}_i}{\\sum_{i\\in I_u} w_{ui}},\\quad w_{ui}=r_{ui}-3",
+        "explanation": "w_ui 为相对均值的偏好强度；也可直接用 r_ui 作权重。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "相似度打分与推荐",
+      "body": "对候选电影 i，计算 sim(p_u, c_i)，常用余弦相似度：向量夹角越小，内容越匹配。按分数降序取 Top-N 即为推荐列表。\n\nContent-based 可离线预计算物品向量；在线只需维护用户 profile（增量更新：新看一部电影就更新一次加权平均），延迟低、可解释性强：「因为你常看 Sci-Fi，推荐这部科幻片」。",
+      "diagram": "flowchart LR\n  pu[p_u 用户profile] --> cos[cos(p_u, c_i)]\n  ci[c_i 候选电影] --> cos\n  cos --> rank[降序 Top-N]",
+      "latex": {
+        "title": "余弦相似度",
+        "latex": "\\mathrm{sim}(u,i)=\\frac{\\mathbf{p}_u\\cdot\\mathbf{c}_i}{\\|\\mathbf{p}_u\\|\\,\\|\\mathbf{c}_i\\|}",
+        "explanation": "取值 [0,1]；也可用 TF-IDF 扩展至新闻/文本场景。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "冷启动：新用户 vs 新物品",
+      "body": "新物品：只要有 genres/描述/封面特征，立刻可算 c_i 并参与排序——不依赖交互积累。这是电商、新闻场景推新内容的首选路径之一。\n\n新用户：若没有任何历史，profile 为空，只能退化为热门或让用户选几个兴趣标签（onboarding）。Content-based 解决的是物品冷启动，用户冷启动仍需额外策略（问卷、人口统计、Popular）。",
+      "diagram": "flowchart TD\n  new_item[新电影有类型标签] --> ok[可立即推荐]\n  new_user[新用户无历史] --> fail[profile 为空]\n  fail --> fallback[热门 / 问卷 onboarding]"
+    },
+    {
+      "step": 5,
+      "title": "局限：信息茧房与过度特化",
+      "body": "Content-based 只推「和内容像」的东西：爱 Sci-Fi 的用户会不断收到 Sci-Fi，很难发现「口味相近但类型不同」的惊喜（如一部被 Sci-Fi 用户高分但标记为 Drama 的片）。这就是 filter bubble（过滤气泡）：推荐列表同质化，多样性差。\n\n类型标签也过于粗糙——两部同为 Action 的电影可能风格完全不同。工业界通常用 content 作一路召回，再与 CF、探索策略混合，而非单独依赖 content-based。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：MovieLens genres 上的 content-based",
+      "body": "下面代码展示 MovieLens 风格的多热类型向量、用户 profile 构建与余弦推荐。真实系统中 genres 可替换为 TF-IDF 文本或 embedding，但逻辑相同：物品向量 + 用户 profile + 相似度。",
+      "code": {
+        "title": "Content-Based 推荐（MovieLens genres）",
+        "language": "python",
+        "code": "import numpy as np\n\nGENRES = [\"Action\",\"Adventure\",\"Animation\",\"Children\",\"Comedy\",\n          \"Crime\",\"Documentary\",\"Drama\",\"Fantasy\",\"Film-Noir\",\n          \"Horror\",\"Musical\",\"Mystery\",\"Romance\",\"Sci-Fi\",\n          \"Thriller\",\"War\",\"Western\"]\n\ndef genre_vector(genre_str: str) -> np.ndarray:\n    \"\"\"'Action|Sci-Fi' → 18 维多热向量\"\"\"\n    vec = np.zeros(len(GENRES))\n    for g in genre_str.split(\"|\"):\n        if g in GENRES:\n            vec[GENRES.index(g)] = 1.0\n    return vec\n\n# 玩具数据：3 部电影 + 用户历史\nitems = {\n    \"Inception\": genre_vector(\"Action|Sci-Fi|Thriller\"),\n    \"Toy Story\": genre_vector(\"Animation|Children|Comedy\"),\n    \"Matrix\":    genre_vector(\"Action|Sci-Fi\"),\n}\nhistory = {\"Inception\": 5.0, \"Matrix\": 4.5}  # 用户 u 的高分历史\n\n# 评分加权 profile\nprofile = sum(r * items[m] for m, r in history.items())\nprofile /= sum(history.values())\n\n# 对未看过的电影算余弦相似度\ndef cosine(a, b):\n    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9)\n\ncandidates = [m for m in items if m not in history]\nscores = {m: cosine(profile, items[m]) for m in candidates}\n# Toy Story 得分低 → 用户 profile 偏向 Sci-Fi/Action，而非 Animation"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "物品侧：MovieLens 类型向量",
+      "description": "MovieLens 1M 为每部电影标注最多 3 个类型（Action、Comedy、Drama 等），共 18 类。工程上常用 multi-hot 向量 c_"
+    },
+    {
+      "id": "2",
+      "label": "用户侧：从历史构建偏好 profile",
+      "description": "给定用户 u 的历史喜欢集合 I_u（如评分 ≥ 4 的电影），将其内容向量聚合为用户偏好向量 p_u。最简单是等权平均；也可按评分加权，高分电影贡献更大。\n\n"
+    },
+    {
+      "id": "3",
+      "label": "相似度打分与推荐",
+      "description": "对候选电影 i，计算 sim(p_u, c_i)，常用余弦相似度：向量夹角越小，内容越匹配。按分数降序取 Top-N 即为推荐列表。\n\nContent-base"
+    },
+    {
+      "id": "4",
+      "label": "冷启动：新用户 vs 新物品",
+      "description": "新物品：只要有 genres/描述/封面特征，立刻可算 c_i 并参与排序——不依赖交互积累。这是电商、新闻场景推新内容的首选路径之一。\n\n新用户：若没有任何历"
+    },
+    {
+      "id": "5",
+      "label": "局限：信息茧房与过度特化",
+      "description": "Content-based 只推「和内容像」的东西：爱 Sci-Fi 的用户会不断收到 Sci-Fi，很难发现「口味相近但类型不同」的惊喜（如一部被 Sci-F"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：MovieLens genres 上的 content-based",
+      "description": "下面代码展示 MovieLens 风格的多热类型向量、用户 profile 构建与余弦推荐。真实系统中 genres 可替换为 TF-IDF 文本或 embed"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  genres[MovieLens genres 18维] --> item_vec[物品内容向量 c_i]\n  hist[用户历史高分电影] --> profile[用户偏好向量 p_u]\n  item_vec --> sim[余弦相似度]\n  profile --> sim\n  sim --> rec[Top-N 推荐]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

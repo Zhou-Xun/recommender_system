@@ -1,0 +1,105 @@
+{
+  "slug": "gbdt-lr",
+  "name": "GBDT + LR",
+  "name_en": "GBDT + Logistic Regression",
+  "category": "ctr-ranking",
+  "difficulty": "intermediate",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "CTR",
+    "ensemble"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "GBDT 叶子节点作为组合特征，再训练 LR。",
+  "intuition": "GBDT+LR（Facebook, 2014）是两阶段 CTR 经典：GBDT 通过树分裂路径自动发现特征组合，将每棵树到达的叶子编号 one-hot 后作为新特征训练 LR，在 Criteo 上有效缓解线性模型无法学高阶交叉的问题。",
+  "overview": "GBDT+LR（Facebook, 2014）是两阶段 CTR 经典：GBDT 通过树分裂路径自动发现特征组合，将每棵树到达的叶子编号 one-hot 后作为新特征训练 LR，在 Criteo 上有效缓解线性模型无法学高阶交叉的问题。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "LR 的交叉特征困境",
+      "body": "逻辑回归只能对人工构造的交叉特征（如「性别×品类」）学习权重。Criteo 特征维度上亿时，绝大多数组合从未出现，w_ij 无法估计。\n\nGBDT 的思路：让树的分裂路径隐式表达「若干特征同时满足某条件」这一组合——无需显式枚举交叉对。"
+    },
+    {
+      "step": 2,
+      "title": "GBDT 如何产生组合特征",
+      "body": "每棵回归树从根到叶的路径对应一组 if-else 规则。例如根分裂 C14>0.5（某 App 已安装），左子再分裂 C20=3（广告类目），则到达某叶子的样本满足「已装 App ∧ 类目=3」。\n\n不同树捕捉不同组合；K 棵树产生 K 个离散区域（叶子 ID）。GBDT 用加法模型拟合残差，每棵新树专注前序未拟合好的样本子集。",
+      "latex": {
+        "title": "GBDT 加法模型",
+        "latex": "F(x)=\\sum_{m=1}^{M}\\eta f_m(x),\\quad f_m\\in\\mathcal{F}",
+        "explanation": "每棵树 f_m 拟合负梯度；η 为学习率，M 为树棵数。"
+      },
+      "diagram": "flowchart TD\n  root[根: feature_1 > θ?] -->|是| n1[feature_5 = A?]\n  root -->|否| n2[feature_3 < θ?]\n  n1 -->|是| leaf1[叶子 #12]\n  n2 -->|否| leaf2[叶子 #37]"
+    },
+    {
+      "step": 3,
+      "title": "叶子索引 → LR 输入",
+      "body": "对每条样本，记录它在每棵树上落入的叶子编号，拼成向量 [ℓ₁, ℓ₂, …, ℓ_K]，再 one-hot 成超高维稀疏向量 φ(x)。\n\nLR 学习 P(y=1|x)=σ(w^T φ(x)+b)：每个叶子区域对应一个权重——「落入树1叶子12 且树2叶子37」的区域若高点击，对应 w 分量大。等价于自动学习有效的离散特征组合。",
+      "latex": {
+        "title": "叶子特征 + LR",
+        "latex": "P(y=1|x)=\\sigma\\!\\left(\\mathbf{w}^\\top \\phi(x)+b\\right),\\quad \\phi_k(x)=\\mathbb{1}[\\text{样本在第}k\\text{棵树落入指定叶子}]",
+        "explanation": "φ(x) 为 K 棵树的叶子指示向量（可拼接或哈希）。"
+      },
+      "code": {
+        "title": "叶子编码 + LR 训练",
+        "language": "python",
+        "file_ref": "ml/models/gbdt-lr.py",
+        "code": "from sklearn.ensemble import GradientBoostingClassifier\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.linear_model import LogisticRegression\n\n# 阶段一：GBDT 在原始稀疏特征上训练（可用 libsvm 格式）\ngbdt = GradientBoostingClassifier(n_estimators=50, max_depth=6)\ngbdt.fit(X_train, y_train)\n\n# 阶段二：提取叶子索引 → one-hot\nleaves = gbdt.apply(X_train)  # shape (n_samples, n_trees)\nenc = OneHotEncoder(sparse_output=True, handle_unknown='ignore')\nX_leaf = enc.fit_transform(leaves)\n\nlr = LogisticRegression(max_iter=1000, solver='lbfgs')\nlr.fit(X_leaf, y_train)\n# 预测：lr.predict_proba(enc.transform(gbdt.apply(X_test)))"
+      }
+    },
+    {
+      "step": 4,
+      "title": "为什么不用 GBDT 直接预测 CTR",
+      "body": "GBDT 连续加树拟合残差，对稀疏高维 CTR 易过拟合，且百万级特征下在线更新困难。LR 层保持稀疏、可解释、易部署 FTRL；GBDT 离线训练一次、定期重训即可。\n\n工业常见变体：GBDT+FM、GBDT 叶子再进深度网络。GBDT+LR 的价值在于清晰展示「树 = 自动交叉特征生成器」。"
+    },
+    {
+      "step": 5,
+      "title": "与 FM / Deep 的关系",
+      "body": "FM 用隐向量泛化二阶交叉；GBDT+LR 用树路径显式离散化高阶规则。DeepFM、xDeepFM 将 FM 与 DNN 端到端融合，减少两阶段信息损失。\n\n在 Criteo 上 GBDT+LR 曾是强基线；理解其两阶段流水线，有助于设计现代「交叉网络 + 深度」统一架构。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "LR 的交叉特征困境",
+      "description": "逻辑回归只能对人工构造的交叉特征（如「性别×品类」）学习权重。Criteo 特征维度上亿时，绝大多数组合从未出现，w_ij 无法估计。\n\nGBDT 的思路：让树"
+    },
+    {
+      "id": "2",
+      "label": "GBDT 如何产生组合特征",
+      "description": "每棵回归树从根到叶的路径对应一组 if-else 规则。例如根分裂 C14>0.5（某 App 已安装），左子再分裂 C20=3（广告类目），则到达某叶子的样本"
+    },
+    {
+      "id": "3",
+      "label": "叶子索引 → LR 输入",
+      "description": "对每条样本，记录它在每棵树上落入的叶子编号，拼成向量 [ℓ₁, ℓ₂, …, ℓ_K]，再 one-hot 成超高维稀疏向量 φ(x)。\n\nLR 学习 P(y="
+    },
+    {
+      "id": "4",
+      "label": "为什么不用 GBDT 直接预测 CTR",
+      "description": "GBDT 连续加树拟合残差，对稀疏高维 CTR 易过拟合，且百万级特征下在线更新困难。LR 层保持稀疏、可解释、易部署 FTRL；GBDT 离线训练一次、定期重"
+    },
+    {
+      "id": "5",
+      "label": "与 FM / Deep 的关系",
+      "description": "FM 用隐向量泛化二阶交叉；GBDT+LR 用树路径显式离散化高阶规则。DeepFM、xDeepFM 将 FM 与 DNN 端到端融合，减少两阶段信息损失。\n\n"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph input [原始输入]\n    x1[用户特征]\n    x2[广告特征]\n    x3[上下文特征]\n  end\n  subgraph gbdt [阶段一: GBDT 特征组合]\n    t1[树1: age>25 ∧ city=BJ]\n    t2[树2: app=A ∧ hour=night]\n    t3[树K: ...]\n  end\n  subgraph lr [阶段二: LR 稀疏线性]\n    leaf[叶子索引 one-hot]\n    linear[Logistic Regression]\n  end\n  x1 --> t1\n  x2 --> t1\n  x3 --> t2\n  t1 --> leaf\n  t2 --> leaf\n  t3 --> leaf\n  leaf --> linear\n  linear --> y[CTR 概率]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

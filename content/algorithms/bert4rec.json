@@ -1,0 +1,116 @@
+{
+  "slug": "bert4rec",
+  "name": "BERT4Rec",
+  "name_en": "BERT4Rec",
+  "category": "sequential",
+  "difficulty": "expert",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "transformer"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "双向 Transformer 掩码序列推荐。",
+  "intuition": "BERT4Rec（Sun et al., 2019）将用户行为序列视为「句子」，用双向 Transformer + 掩码语言模型（MLM）训练：随机遮住部分物品，用左右双向上下文预测被 mask 的物品。推理时在序列末尾放置 [MASK] 预测下一物品，充分利用了双向上下文信息。",
+  "overview": "BERT4Rec（Sun et al., 2019）将用户行为序列视为「句子」，用双向 Transformer + 掩码语言模型（MLM）训练：随机遮住部分物品，用左右双向上下文预测被 mask 的物品。推理时在序列末尾放置 [MASK] 预测下一物品，充分利用了双向上下文信息。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "从单向 SASRec 到双向建模",
+      "body": "SASRec 用因果掩码保证训练时不偷看未来，但这也限制了表示学习：位置 t 的表示无法利用 iₜ₊₁, iₜ₊₂ 等后续物品的上下文。在 NLP 中，BERT 通过 MLM 双向预训练取得了巨大成功——能否把同样思路用于推荐序列？\n\nBERT4Rec 的回答是肯定的：训练时随机 mask 序列中 15% 左右的物品，让模型根据未被 mask 的左右邻居预测原物品。被 mask 位置的表示可以同时 attend 到过去和未来，学到更丰富的上下文表征。",
+      "diagram": "flowchart LR\n  sasrec[SASRec: 只看左侧] --> limit[单向上下文]\n  bert4rec[BERT4Rec: MLM 双向] --> rich[左右邻居均可利用]"
+    },
+    {
+      "step": 2,
+      "title": "掩码策略与特殊 Token",
+      "body": "遵循 BERT 的 mask 策略：选中位置以 80% 概率替换为 [MASK] token，10% 替换为随机物品，10% 保持不变——防止模型只学会识别 [MASK] 而不学上下文。序列首尾可加 [CLS] 或仅依赖位置编码，物品词汇表扩展 [MASK] 与 padding。\n\n与 NLP 不同，推荐序列中同一物品 ID 可多次出现，且没有固定「句子长度」语义；mask 比例和最大序列长度需按数据集调参，过长序列会显著增加注意力计算量 O(T²)。"
+    },
+    {
+      "step": 3,
+      "title": "双向 Transformer 编码",
+      "body": "BERT4Rec 的 Transformer 不使用因果掩码，每个位置可 attend 到序列中所有非 padding 位置（双向全连接注意力）。堆叠 L 层后，被 mask 位置 t 的输出向量 hₜ 编码了除自身外的全局序列信息。\n\n输出层对 hₜ 与物品 embedding 矩阵做内积，在全体物品上 Softmax，仅在 mask 位置计算交叉熵损失——非 mask 位置不参与 loss，与 BERT 的 MLM 完全一致。",
+      "latex": {
+        "title": "双向注意力",
+        "latex": "\\mathrm{Attention}(\\mathbf{Q},\\mathbf{K},\\mathbf{V}) = \\mathrm{softmax}\\!\\left(\\frac{\\mathbf{Q}\\mathbf{K}^\\top}{\\sqrt{d}}\\right)\\mathbf{V}",
+        "explanation": "无因果掩码 M，每个位置可见全序列（padding 位置除外）。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "MLM 训练目标",
+      "body": "设 M 为被 mask 的位置集合，训练目标最大化：∑_{m∈M} ln P(i_m = i_m* | S̃)，其中 S̃ 为 mask 后的序列，i_m* 为原物品。每个 epoch 随机重新 mask，同一序列产生不同训练样本，相当于数据增强。\n\n相比 SASRec 的 next-item 预测，MLM 在每个序列上产生多个监督信号（每个 mask 位置一个），训练更充分；但推理任务仍是 next-item，存在训练-推理不一致，需要通过末尾 mask 策略弥合。",
+      "latex": {
+        "title": "MLM 目标",
+        "latex": "\\max \\sum_{m \\in \\mathcal{M}} \\ln P\\!\\left(i_m = i_m^* \\mid \\tilde{S}\\right)",
+        "explanation": "M 为 mask 位置集合，S̃ 为遮挡后的序列，i_m* 为真实物品 ID。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "推理：末尾 [MASK] 预测下一物品",
+      "body": "推理时将用户历史 [i₁,…,iₙ] 末尾追加一个 [MASK] token，送入训练好的双向 Transformer，取 [MASK] 位置的输出 h_{mask} 与全库物品 embedding 内积排序，得分最高者即为推荐的下一物品。\n\n这一设计巧妙地把 next-item 预测转化为 MLM 填空：模型在训练时已学会「根据上下文填 mask」，推理时把「下一物品」当作需要填空的 mask。实验表明，双向上下文对末位预测尤其有效，但训练成本高于 SASRec。",
+      "diagram": "flowchart LR\n  hist[\"i_1, i_2, ..., i_n\"] --> append[\"追加 [MASK]\"]\n  append --> enc[双向 Transformer]\n  enc --> hmask[h_MASK]\n  hmask --> rank[全库排序]"
+    },
+    {
+      "step": 6,
+      "title": "与 SASRec 的取舍",
+      "body": "BERT4Rec 通常在小中型数据集上略优于 SASRec，因双向 MLM 学到更丰富的物品共现模式；但推理必须跑完整序列注意力，延迟高于单向模型；且 mask 训练与 next-item 推理的 gap 需要仔细处理。\n\n工业界实践中，SASRec 因简单高效更常见；BERT4Rec 适合作为理解「NLP 预训练思想如何迁移到推荐」的教学案例，也启发了后续 CL4SRec、S³-Rec 等对比学习预训练工作。"
+    }
+  ],
+  "use_cases": [
+    "会话推荐",
+    "下一跳预测"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "从单向 SASRec 到双向建模",
+      "description": "SASRec 用因果掩码保证训练时不偷看未来，但这也限制了表示学习：位置 t 的表示无法利用 iₜ₊₁, iₜ₊₂ 等后续物品的上下文。在 NLP 中，BERT"
+    },
+    {
+      "id": "2",
+      "label": "掩码策略与特殊 Token",
+      "description": "遵循 BERT 的 mask 策略：选中位置以 80% 概率替换为 [MASK] token，10% 替换为随机物品，10% 保持不变——防止模型只学会识别 ["
+    },
+    {
+      "id": "3",
+      "label": "双向 Transformer 编码",
+      "description": "BERT4Rec 的 Transformer 不使用因果掩码，每个位置可 attend 到序列中所有非 padding 位置（双向全连接注意力）。堆叠 L 层后"
+    },
+    {
+      "id": "4",
+      "label": "MLM 训练目标",
+      "description": "设 M 为被 mask 的位置集合，训练目标最大化：∑_{m∈M} ln P(i_m = i_m* | S̃)，其中 S̃ 为 mask 后的序列，i_m* 为"
+    },
+    {
+      "id": "5",
+      "label": "推理：末尾 [MASK] 预测下一物品",
+      "description": "推理时将用户历史 [i₁,…,iₙ] 末尾追加一个 [MASK] token，送入训练好的双向 Transformer，取 [MASK] 位置的输出 h_{ma"
+    },
+    {
+      "id": "6",
+      "label": "与 SASRec 的取舍",
+      "description": "BERT4Rec 通常在小中型数据集上略优于 SASRec，因双向 MLM 学到更丰富的物品共现模式；但推理必须跑完整序列注意力，延迟高于单向模型；且 mask"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  seq[原始序列] --> mask[随机 Mask]\n  mask --> bert[双向 Transformer]\n  bert --> pred[预测被 Mask 位置物品]\n  pred --> loss[MLM 交叉熵]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/bert4rec.py\n# BERT4Rec",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

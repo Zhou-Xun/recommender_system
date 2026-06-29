@@ -1,0 +1,126 @@
+{
+  "slug": "neumf",
+  "name": "NeuMF / NCF",
+  "name_en": "Neural Matrix Factorization",
+  "category": "neural-cf",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "deep",
+    "NCF"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "GMF + MLP 双塔，用神经网络替代点积。",
+  "intuition": "NeuMF（Neural Collaborative Filtering, He et al. 2017）用两条并行通路建模用户-物品匹配：GMF 保留矩阵分解式线性协同（逐元素乘），MLP 学习非线性交互。关键设计是 GMF 与 MLP 各用一套独立 Embedding——共享 Embedding 会限制非线性通路表达能力。训练用二元交叉熵（BCE）把隐式反馈当二分类。",
+  "overview": "NeuMF（Neural Collaborative Filtering, He et al. 2017）用两条并行通路建模用户-物品匹配：GMF 保留矩阵分解式线性协同（逐元素乘），MLP 学习非线性交互。关键设计是 GMF 与 MLP 各用一套独立 Embedding——共享 Embedding 会限制非线性通路表达能力。训练用二元交叉熵（BCE）把隐式反馈当二分类。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "纯 MF 的表达能力天花板",
+      "body": "矩阵分解 ŷ = p_u^T q_i 等价于 GMF 通路里维数为 k 的逐元素乘再求和——本质是双线性、秩至多 k。它无法表达「用户喜欢动作片但讨厌暴力镜头」这类交叉约束：动作与暴力在潜空间里只能线性叠加。\n\n深度学习承诺用 MLP 拟合任意非线性 f(u,i)。但直接把 id embedding 拼接后扔给 MLP，会丢失 MF 多年验证的线性协同信号。NeuMF 的答案：两路并行，各取所长。"
+    },
+    {
+      "step": 2,
+      "title": "GMF 通路：广义矩阵分解",
+      "body": "GMF 用 p_u^G, q_i^G ∈ R^{k_gmf}，交互为逐元素乘 φ^G = p_u^G ⊙ q_i^G，再经线性层输出 h^G = a_out(w^T φ^G)。若 a_out 为恒等、w 全 1，则退化为标准内积 MF。\n\nHadamard 积让每一维独立缩放，比纯内积多一层 per-dimension 权重，仍保持可解释的「协同因子」结构。GMF 单独训练已优于传统 MF，是 NeuMF 的「记忆」底座。",
+      "latex": {
+        "title": "GMF 交互",
+        "latex": "\\phi^{\\mathrm{GMF}}=\\mathbf{p}_u^G\\odot\\mathbf{q}_i^G,\\quad \\hat{y}^{\\mathrm{GMF}}=a_{\\mathrm{out}}\\!\\left(\\mathbf{w}^\\top\\phi^{\\mathrm{GMF}}\\right)",
+        "explanation": "⊙ 为逐元素乘；w 为可学习输出权重。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "MLP 通路：非线性特征交叉",
+      "body": "MLP 通路使用维度通常更大的 p_u^M, q_i^M ∈ R^{k_mlp}，拼接 z_0 = [p_u^M; q_i^M] 后过 L 层全连接 + ReLU：z_l = ReLU(W_l z_{l-1} + b_l)。最后层 h^M = z_L 捕捉高阶非线性模式。\n\nMLP 单独用也能训练，但数据稀疏时易过拟合；与 GMF 融合后，MLP 专注「GMF 残差」里的复杂信号。",
+      "diagram": "flowchart LR\n  concat[\"[p_u^M; q_i^M]\"] --> fc1[\"FC + ReLU\"]\n  fc1 --> fc2[\"FC + ReLU\"]\n  fc2 --> hM[\"h^M 非线性表示\"]"
+    },
+    {
+      "step": 4,
+      "title": "为什么 Embedding 必须分开",
+      "body": "论文核心消融：若 GMF 与 MLP 共享同一套 embedding，NeuMF 性能显著下降。原因：MF 需要较小 k 的紧凑协同因子；MLP 需要更大维度以展开非线性决策边界。同一向量无法同时服务「低秩双线性」与「高维非线性」两种目标，梯度会互相拉扯。\n\n实践：k_gmf=8~64，k_mlp=32~128 常独立设置；预训练 GMF 权重再初始化 NeuMF 的 GMF 分支可加速收敛（论文 NeuMF-pre 变体）。"
+    },
+    {
+      "step": 5,
+      "title": "融合与 BCE 训练",
+      "body": "最终 φ = [h^G; h^M] 拼接，ŷ = σ(h^T φ)。隐式反馈下正样本 y=1（交互），负样本 y=0（未交互或采样），损失为二元交叉熵：−[y ln ŷ + (1−y) ln(1−ŷ)]。\n\n负采样比例 1:4 常见；也可用 BPR 排序损失，但原论文 BCE + pointwise 负采样在 MovieLens 上已验证有效。推理时对候选物品批量前向，按 ŷ 排序。",
+      "latex": {
+        "title": "NeuMF 输出与 BCE",
+        "latex": "\\hat{y}=\\sigma\\!\\left(\\mathbf{h}^\\top[\\phi^{\\mathrm{GMF}};\\phi^{\\mathrm{MLP}}]\\right),\\quad \\mathcal{L}=-y\\ln\\hat{y}-(1-y)\\ln(1-\\hat{y})",
+        "explanation": "σ 为 sigmoid；y∈{0,1} 为隐式标签。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "与工业双塔的关系",
+      "body": "NeuMF 的 MLP 通路是「用户+物品向量拼接后联合变换」——推理时必须对每个 (u,i) 对算一遍，无法拆成独立双塔做 ANN 召回。工业界召回用双塔（内积可分解），精排用类似 NeuMF 的交叉网络（DLRM、DCN）。\n\nNeuMF 的教学价值：理解「线性协同 + 非线性交叉」分路设计，以及 embedding 是否共享对表达力的影响——这些思想贯穿现代排序模型。"
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "GMF",
+      "latex": "\\phi^{\\mathrm{GMF}}=\\mathbf{p}_u^G\\odot\\mathbf{q}_i^G",
+      "explanation": "广义矩阵分解的 Hadamard 交互。"
+    },
+    {
+      "title": "NeuMF 融合",
+      "latex": "\\hat{y}=\\sigma\\!\\left(\\mathbf{h}^\\top[\\phi^{\\mathrm{GMF}};\\phi^{\\mathrm{MLP}}]\\right)",
+      "explanation": "两路表示拼接后单层输出 + sigmoid。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "纯 MF 的表达能力天花板",
+      "description": "矩阵分解 ŷ = p_u^T q_i 等价于 GMF 通路里维数为 k 的逐元素乘再求和——本质是双线性、秩至多 k。它无法表达「用户喜欢动作片但讨厌暴力镜头」"
+    },
+    {
+      "id": "2",
+      "label": "GMF 通路：广义矩阵分解",
+      "description": "GMF 用 p_u^G, q_i^G ∈ R^{k_gmf}，交互为逐元素乘 φ^G = p_u^G ⊙ q_i^G，再经线性层输出 h^G = a_out(w"
+    },
+    {
+      "id": "3",
+      "label": "MLP 通路：非线性特征交叉",
+      "description": "MLP 通路使用维度通常更大的 p_u^M, q_i^M ∈ R^{k_mlp}，拼接 z_0 = [p_u^M; q_i^M] 后过 L 层全连接 + ReL"
+    },
+    {
+      "id": "4",
+      "label": "为什么 Embedding 必须分开",
+      "description": "论文核心消融：若 GMF 与 MLP 共享同一套 embedding，NeuMF 性能显著下降。原因：MF 需要较小 k 的紧凑协同因子；MLP 需要更大维度以"
+    },
+    {
+      "id": "5",
+      "label": "融合与 BCE 训练",
+      "description": "最终 φ = [h^G; h^M] 拼接，ŷ = σ(h^T φ)。隐式反馈下正样本 y=1（交互），负样本 y=0（未交互或采样），损失为二元交叉熵：−[y "
+    },
+    {
+      "id": "6",
+      "label": "与工业双塔的关系",
+      "description": "NeuMF 的 MLP 通路是「用户+物品向量拼接后联合变换」——推理时必须对每个 (u,i) 对算一遍，无法拆成独立双塔做 ANN 召回。工业界召回用双塔（内"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  uid[user id] --> emb_gmf_u[GMF user emb]\n  iid[item id] --> emb_gmf_i[GMF item emb]\n  uid --> emb_mlp_u[MLP user emb 更大维]\n  iid --> emb_mlp_i[MLP item emb 更大维]\n  emb_gmf_u --> gmf[\"Hadamard: p_u ⊙ q_i\"]\n  emb_gmf_i --> gmf\n  emb_mlp_u --> concat[\"concat\"]\n  emb_mlp_i --> concat\n  concat --> mlp[\"MLP 层\"]\n  gmf --> fuse[\"concat\"]\n  mlp --> fuse\n  fuse --> out[\"σ(ŷ) BCE 训练\"]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/neumf.py\n# Neural Matrix Factorization",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

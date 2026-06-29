@@ -1,0 +1,121 @@
+{
+  "slug": "fm",
+  "name": "FM",
+  "name_en": "Factorization Machines",
+  "category": "feature-crossing",
+  "difficulty": "intermediate",
+  "datasets": [
+    "movielens-1m",
+    "criteo"
+  ],
+  "tags": [
+    "crossing",
+    "CTR"
+  ],
+  "demo_mode": "live",
+  "summary": "O(kn) 自动二阶特征交叉，CTR 经典模型。",
+  "intuition": "因子分解机（FM）在 LR 一阶效应之上，用隐向量内积 ⟨v_i,v_j⟩ 自动学习二阶特征交叉，通过 O(kn) 求和技巧避免显式遍历特征对，是 Criteo CTR 竞赛与工业界的经典模型。",
+  "overview": "因子分解机（FM）在 LR 一阶效应之上，用隐向量内积 ⟨v_i,v_j⟩ 自动学习二阶特征交叉，通过 O(kn) 求和技巧避免显式遍历特征对，是 Criteo CTR 竞赛与工业界的经典模型。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "LR 的局限：组合信号从哪来",
+      "body": "逻辑回归里「年轻」和「动作片」各有独立权重，但「年轻且看动作片」的 CTR 跃升需要 w_{年轻,动作} 交叉项。LR 不会自动发现——必须工程师构造特征积或哈希桶。\n\nCriteo 39 个域两两交叉尚可手工，三阶以上组合爆炸。我们需要模型自动学习任意二阶交互，且对训练中未共现的配对也能预测。FM 的设计目标即：保持 LR 的可扩展性，同时内置可泛化的二阶交叉。"
+    },
+    {
+      "step": 2,
+      "title": "Poly2 回顾：为何需要分解",
+      "body": "Poly2 为每对 (i,j) 存 w_ij，参数 O(n²)，稀疏共现下绝大多数 w_ij 学不到。FM 假设交叉权重矩阵 W 低秩：W≈VV^T，即 w_ij=⟨v_i,v_j⟩，每个特征只需 k 维隐向量（k 通常 4–64）。\n\n直觉：v_i 的每一维可看作 latent 交叉因子。特征 i 与不同 j 交叉时共享同一 v_i，从未共现的 (i,j') 仍可通过 v_i、v_j' 的内积得到预测——这是「泛化到未见组合」的来源。",
+      "latex": {
+        "title": "FM 完整形式",
+        "latex": "\\hat{y}=\\sigma\\!\\left(w_0+\\sum_i w_i x_i+\\sum_{i<j}\\langle\\mathbf{v}_i,\\mathbf{v}_j\\rangle x_i x_j\\right)",
+        "explanation": "前两项同 LR；第三项用内积替代 Poly2 的 w_ij。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "因子分解技巧：w_ij = ⟨v_i, v_j⟩",
+      "body": "展开内积：⟨v_i,v_j⟩=Σ_{f=1}^k v_{i,f} v_{j,f}。交叉项变为 Σ_{i<j} x_i x_j Σ_f v_{i,f} v_{j,f}。交换求和顺序后，可写成每维 f 上的平方差形式——无需枚举 O(n²) 特征对。\n\n对 one-hot 稀疏 x，只有活跃特征参与求和；实现时对每个非零 x_i 累加 v_i，再按维度 f 做 (sum_f)²−sum(v²) 运算，总复杂度 O(k·nnz)，nnz 为样本非零特征数。",
+      "latex": {
+        "title": "等价变换",
+        "latex": "\\sum_{i<j}\\langle\\mathbf{v}_i,\\mathbf{v}_j\\rangle x_i x_j=\\frac{1}{2}\\sum_{f=1}^{k}\\left[\\left(\\sum_i v_{i,f}x_i\\right)^2-\\sum_i v_{i,f}^2 x_i^2\\right]",
+        "explanation": "右边只需对活跃特征各遍历一次，是 FM 工程可行的核心。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "O(kn) 推导直觉：一次遍历算完交叉",
+      "body": "朴素实现二重循环特征对：O(n²)。利用公式 0.5·Σ_f[(Σ_i v_{i,f}x_i)² − Σ_i(v_{i,f}x_i)²]：先对每个活跃 i 把 v_i·x_i 加到 k 维累加器 sum_vec 和 sum_sq，再 interaction = 0.5·Σ_f(sum_vec_f² − sum_sq_f)。\n\nCriteo 单样本 nnz≈39，k=16 时交叉项只需几百次浮点运算。对比 Poly2 的 10^12 参数，FM 参数量 O(nk) 可轻松装入内存，且 GPU/CPU 批训练成熟。",
+      "diagram": "flowchart LR\n  sparse[\"活跃特征列表\"] --> acc[\"累加 Σ v_i x_i  per dim f\"]\n  acc --> sq[\"(Σ)² − Σ(v²)\"]\n  sq --> half[\"× 0.5 = interaction\"]"
+    },
+    {
+      "step": 5,
+      "title": "训练：LogLoss + SGD 与初始化",
+      "body": "CTR 任务对 FM 输出过 sigmoid，用 LogLoss 端到端训练 w、v。SGD 时交叉项对 v_i 的梯度依赖其他活跃特征的 v_j，需对样本内所有非零特征对贡献累加——利用上述闭式公式可高效算梯度。\n\n实践：v 用小随机值初始化（如 N(0,0.01)），w 同 LR；L2 正则同时约束 w 与 v。MovieLens 二值 CTR 上 FM 通常显著优于纯 LR；Criteo 上 FM 是强基线，再往后 DeepFM 在其上叠 DNN。",
+      "latex": {
+        "title": "FM + LogLoss",
+        "latex": "\\min_{\\mathbf{w},\\mathbf{V}}\\sum_{(\\mathbf{x},y)}\\mathrm{LogLoss}\\!\\left(y,\\;\\sigma\\!\\left(w_0+\\mathbf{w}^\\top\\mathbf{x}+\\mathrm{FM}_{\\mathrm{cross}}(\\mathbf{x})\\right)\\right)+\\lambda\\|\\mathbf{V}\\|_F^2",
+        "explanation": "FM_cross 为 O(kn) 二阶项；与 LR 共享同一 sigmoid 头。"
+      }
+    },
+    {
+      "step": 6,
+      "title": "代码：交互项实现",
+      "body": "下面代码展示 FM 二阶项的核心计算：输入为当前样本活跃特征的 embedding 矩阵 emb_v（shape: nnz × k），输出标量 interaction。线性项 w·x 与 sigmoid 与 LR 相同。\n\n注意 emb_v 行顺序对应活跃特征，x_i 在 one-hot 下为 1 故省略。该写法与 xDeepFM、DeepFM 的 FM 分支一致。",
+      "code": {
+        "title": "FM 二阶交叉项（O(kn)）",
+        "language": "python",
+        "file_ref": "ml/models/fm.py",
+        "code": "import numpy as np\n\ndef fm_interaction(emb_v):\n    \"\"\"emb_v: (nnz, k) 当前样本活跃特征的隐向量\"\"\"\n    # sum_pool[f] = Σ_i v_{i,f}\n    sum_pool = emb_v.sum(axis=0)\n    sum_sq = (emb_v ** 2).sum(axis=0)\n    # 0.5 * Σ_f [ (Σ v_if)^2 - Σ v_if^2 ]\n    interaction = 0.5 * np.sum(sum_pool ** 2 - sum_sq)\n    return interaction\n\ndef fm_predict(w0, w, emb_v, x_indices):\n    linear = w0 + sum(w[i] for i in x_indices)\n    score = linear + fm_interaction(emb_v)\n    return 1.0 / (1.0 + np.exp(-score))"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "LR 的局限：组合信号从哪来",
+      "description": "逻辑回归里「年轻」和「动作片」各有独立权重，但「年轻且看动作片」的 CTR 跃升需要 w_{年轻,动作} 交叉项。LR 不会自动发现——必须工程师构造特征积或哈"
+    },
+    {
+      "id": "2",
+      "label": "Poly2 回顾：为何需要分解",
+      "description": "Poly2 为每对 (i,j) 存 w_ij，参数 O(n²)，稀疏共现下绝大多数 w_ij 学不到。FM 假设交叉权重矩阵 W 低秩：W≈VV^T，即 w_i"
+    },
+    {
+      "id": "3",
+      "label": "因子分解技巧：w_ij = ⟨v_i, v_j⟩",
+      "description": "展开内积：⟨v_i,v_j⟩=Σ_{f=1}^k v_{i,f} v_{j,f}。交叉项变为 Σ_{i<j} x_i x_j Σ_f v_{i,f} v_{j,"
+    },
+    {
+      "id": "4",
+      "label": "O(kn) 推导直觉：一次遍历算完交叉",
+      "description": "朴素实现二重循环特征对：O(n²)。利用公式 0.5·Σ_f[(Σ_i v_{i,f}x_i)² − Σ_i(v_{i,f}x_i)²]：先对每个活跃 i 把 "
+    },
+    {
+      "id": "5",
+      "label": "训练：LogLoss + SGD 与初始化",
+      "description": "CTR 任务对 FM 输出过 sigmoid，用 LogLoss 端到端训练 w、v。SGD 时交叉项对 v_i 的梯度依赖其他活跃特征的 v_j，需对样本内所"
+    },
+    {
+      "id": "6",
+      "label": "代码：交互项实现",
+      "description": "下面代码展示 FM 二阶项的核心计算：输入为当前样本活跃特征的 embedding 矩阵 emb_v（shape: nnz × k），输出标量 interact"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  x[\"稀疏特征 x\"] --> linear[\"一阶 Σ w_i x_i\"]\n  x --> emb[\"每特征 k 维 v_i\"]\n  emb --> cross[\"二阶: 0.5Σ_f((Σ v_if x_i)² - Σ v_if² x_i²)\"]\n  linear --> logit[\"logit\"]\n  cross --> logit\n  logit --> sig[\"σ → CTR\"]",
+  "code_blocks": [],
+  "related": [
+    "ffm",
+    "deepfm",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

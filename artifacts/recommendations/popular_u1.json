@@ -1,0 +1,66 @@
+{
+  "algorithm": "popular",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 2858,
+      "title": "American Beauty (1999)",
+      "score": 14800.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 1196,
+      "title": "Star Wars: Episode V - The Empire Strikes Back (1980)",
+      "score": 12836.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 1210,
+      "title": "Star Wars: Episode VI - Return of the Jedi (1983)",
+      "score": 11598.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 1198,
+      "title": "Raiders of the Lost Ark (1981)",
+      "score": 11257.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 593,
+      "title": "Silence of the Lambs, The (1991)",
+      "score": 11219.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 2571,
+      "title": "Matrix, The (1999)",
+      "score": 11178.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 589,
+      "title": "Terminator 2: Judgment Day (1991)",
+      "score": 10751.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 110,
+      "title": "Braveheart (1995)",
+      "score": 10346.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 318,
+      "title": "Shawshank Redemption, The (1994)",
+      "score": 10143.0,
+      "reason": "popular prediction"
+    },
+    {
+      "item_id": 858,
+      "title": "Godfather, The (1972)",
+      "score": 10059.0,
+      "reason": "popular prediction"
+    }
+  ]
+}

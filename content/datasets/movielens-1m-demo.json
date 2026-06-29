@@ -1,0 +1,20 @@
+{
+  "slug": "movielens-1m-demo",
+  "name": "MovieLens 1M Demo",
+  "description": "教学用 MovieLens 风格演示数据。若本地存在 ml-1m 原始文件则自动导入全量 1M；否则使用内置小样本。",
+  "source_url": "https://grouplens.org/datasets/movielens/1m/",
+  "license_note": "使用前请阅读 GroupLens README 中的许可条款；公开研究用途通常允许，禁止未授权再分发。",
+  "fields": [
+    {"name": "user_id", "type": "int", "description": "用户 ID"},
+    {"name": "item_id", "type": "int", "description": "电影 ID"},
+    {"name": "rating", "type": "float", "description": "评分 1-5"},
+    {"name": "timestamp", "type": "int", "description": "评分时间戳"},
+    {"name": "gender", "type": "category", "description": "用户性别 M/F"},
+    {"name": "age", "type": "category", "description": "年龄段编码"},
+    {"name": "occupation", "type": "category", "description": "职业编码 0-20"},
+    {"name": "genres", "type": "multi-hot", "description": "电影风格，| 分隔"}
+  ],
+  "applicable_algorithms": [
+    "usercf", "itemcf", "funksvd", "lr", "fm", "neumf", "wide-deep", "bpr", "sasrec", "lightgcn"
+  ]
+}

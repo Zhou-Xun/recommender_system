@@ -1,0 +1,105 @@
+{
+  "slug": "xdeepfm",
+  "name": "xDeepFM",
+  "name_en": "xDeepFM",
+  "category": "ctr-ranking",
+  "difficulty": "expert",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "deep",
+    "CIN"
+  ],
+  "demo_mode": "precomputed",
+  "summary": "CIN 显式高阶交叉。",
+  "intuition": "xDeepFM 用 Compressed Interaction Network（CIN）在向量级显式学习有界高阶特征交叉，与 DNN 并行输出 CTR，弥补 DeepFM 仅 FM 二阶、DNN 交叉隐式的不足。",
+  "overview": "xDeepFM 用 Compressed Interaction Network（CIN）在向量级显式学习有界高阶特征交叉，与 DNN 并行输出 CTR，弥补 DeepFM 仅 FM 二阶、DNN 交叉隐式的不足。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "CIN 动机：向量级 vs 标量级交叉",
+      "body": "DCN 在拼接向量 x 上做标量权重的交叉；FM 在二阶用隐向量内积。CIN 在 embedding 矩阵 X⁰∈R^{m×k}（m 域、k 维）上逐层做「向量级」外积交互，保留每维信息，阶数随层数增长。\n\n目标：像 FM 一样显式，又能捕捉三阶及以上组合，且参数量可控。"
+    },
+    {
+      "step": 2,
+      "title": "向量级交互：X_h 的递推",
+      "body": "第 h 层输入 X^{h−1} 与原始 X⁰ 做外积 ∘，在特征维上卷积/加权求和得到 X^h。直观：每一层把「上一层交叉结果」与「原始域向量」再交叉一次，阶数 +1。\n\n输出为各层 map 的 sum pooling 向量，再经线性层得 logit 分量。",
+      "latex": {
+        "title": "CIN 一层（示意）",
+        "latex": "X_h=\\sum_{i=1}^{H_{h-1}}W_h^{i,*}\\odot\\left(X_{h-1}^i\\circ X^0\\right)",
+        "explanation": "∘ 为外积；⊙ 为沿特征维的加权；X^i 表示第 i 个特征图。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "压缩与复杂度控制",
+      "body": "朴素外积会使宽度指数膨胀；CIN 用 conv1d 思想固定 H_h 个通道，每层参数量 O(k·H_{h−1}·H_h)。层数 2–3 即可达三–四阶交叉，适合 Criteo 39 域规模。\n\n相对 Poly2 的不可行，CIN 通过「压缩交互图」在表达力与算力间折中。"
+    },
+    {
+      "step": 4,
+      "title": "与 DNN 并行及 DeepFM 对比",
+      "body": "xDeepFM 输出 ŷ=σ(y_CIN + y_DNN + y_linear)。CIN 管显式高阶，DNN 管残差非线性，线性项保一阶。\n\nDeepFM：FM 仅二阶；xDeepFM：CIN 可三阶以上。代价是 CIN 实现与调参更复杂，推理略慢。",
+      "latex": {
+        "title": "xDeepFM",
+        "latex": "\\hat{y}=\\sigma\\!\\left(y_{\\mathrm{linear}}+y_{\\mathrm{CIN}}+y_{\\mathrm{DNN}}\\right)",
+        "explanation": "三路 logit 相加。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "Criteo 训练要点",
+      "body": "embedding k=10–16；CIN 层数 2、通道 64–128；DNN 与 DeepFM 类似。注意 batch norm / layer norm 稳定 CIN 训练。\n\n当 AUC 瓶颈在二阶以上交叉时，xDeepFM 相对 DeepFM 更有优势；若数据少，先试 DeepFM 防过拟合。"
+    }
+  ],
+  "use_cases": [
+    "广告 CTR",
+    "信息流精排"
+  ],
+  "assumptions": [
+    "特征与点击存在可学习关系"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "CIN 动机：向量级 vs 标量级交叉",
+      "description": "DCN 在拼接向量 x 上做标量权重的交叉；FM 在二阶用隐向量内积。CIN 在 embedding 矩阵 X⁰∈R^{m×k}（m 域、k 维）上逐层做「向量"
+    },
+    {
+      "id": "2",
+      "label": "向量级交互：X_h 的递推",
+      "description": "第 h 层输入 X^{h−1} 与原始 X⁰ 做外积 ∘，在特征维上卷积/加权求和得到 X^h。直观：每一层把「上一层交叉结果」与「原始域向量」再交叉一次，阶数"
+    },
+    {
+      "id": "3",
+      "label": "压缩与复杂度控制",
+      "description": "朴素外积会使宽度指数膨胀；CIN 用 conv1d 思想固定 H_h 个通道，每层参数量 O(k·H_{h−1}·H_h)。层数 2–3 即可达三–四阶交叉，适"
+    },
+    {
+      "id": "4",
+      "label": "与 DNN 并行及 DeepFM 对比",
+      "description": "xDeepFM 输出 ŷ=σ(y_CIN + y_DNN + y_linear)。CIN 管显式高阶，DNN 管残差非线性，线性项保一阶。\n\nDeepFM：FM"
+    },
+    {
+      "id": "5",
+      "label": "Criteo 训练要点",
+      "description": "embedding k=10–16；CIN 层数 2、通道 64–128；DNN 与 DeepFM 类似。注意 batch norm / layer norm "
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  emb[Embedding矩阵] --> cin[CIN 高阶交叉]\n  emb --> dnn[DNN]\n  cin --> add((+))\n  dnn --> add\n  add --> ctr[CTR]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/xdeepfm.py\n# xDeepFM",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "O(batch × 特征数)"
+}

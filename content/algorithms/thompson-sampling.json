@@ -1,0 +1,112 @@
+{
+  "slug": "thompson-sampling",
+  "name": "Thompson Sampling",
+  "name_en": "Thompson Sampling",
+  "category": "reranking",
+  "difficulty": "advanced",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "bandit"
+  ],
+  "demo_mode": "concept",
+  "summary": "贝叶斯采样探索。",
+  "intuition": "Thompson Sampling（TS）用贝叶斯后验为每条臂维护 CTR 的概率分布，每轮从后验采样一个 θ，选采样值最大的臂。相比 UCB 的确定性 bonus，TS 探索更平滑，经验上 regret 常更优，是工业 A/B 与推荐探索的热门选择。",
+  "overview": "Thompson Sampling（TS）用贝叶斯后验为每条臂维护 CTR 的概率分布，每轮从后验采样一个 θ，选采样值最大的臂。相比 UCB 的确定性 bonus，TS 探索更平滑，经验上 regret 常更优，是工业 A/B 与推荐探索的热门选择。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "贝叶斯视角：CTR 是不确定的",
+      "body": "UCB 把 μ̂ 当点估计再加 bonus。TS 认为 CTR 本身是随机变量：臂 a 的真实 CTR θ_a ~ Beta(α_a, β_a)。观测点击 → α+1；未点击 → β+1。Beta 是 Bernoulli 的共轭先验，更新闭式。\n\n后验均值 α/(α+β) 等价于「加先验的 CTR 估计」，但 TS 用的是整个分布，而非仅均值。",
+      "latex": {
+        "title": "Beta-Bernoulli 后验更新",
+        "latex": "\\theta_a\\sim\\mathrm{Beta}(\\alpha_a,\\beta_a),\\quad \\alpha_a\\leftarrow\\alpha_a+\\mathbb{1}[\\mathrm{click}],\\ \\beta_a\\leftarrow\\beta_a+\\mathbb{1}[\\mathrm{no\\text{-}click}]",
+        "explanation": "先验常取 Beta(1,1) 即 Uniform；也可 Beta(0.5,0.5) Jeffreys 先验。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "采样决策流程",
+      "body": "每轮：对每条臂 a，从 Beta(α_a, β_a) 采样 θ̃_a；选 argmax θ̃_a 的臂展示；观测 reward 后更新对应 α 或 β。\n\n采样值高可能来自：① 后验均值高（好臂）；② 后验方差大（不确定的新臂）。两者自然平衡探索与利用，无需手工 bonus 公式。",
+      "diagram": "flowchart TD\n  loop[每轮 t] --> draw[\"θ̃_a ~ Beta(α_a, β_a) ∀a\"]\n  draw --> pick[\"a* = argmax θ̃_a\"]\n  pick --> show[展示臂 a*]\n  show --> upd[更新 α 或 β]"
+    },
+    {
+      "step": 3,
+      "title": "与 UCB 的对比",
+      "body": "UCB：确定性选臂，bonus 公式显式；理论 regret 界清晰（O(log T)）。TS：随机选臂，regret 界证明更难，但有限 horizon 实验常优于 UCB。\n\n探索风格：UCB 可能在边界情况「抖动」；TS 通过采样天然随机化，A/B 流量分配更平滑。工业界 TS 部署更简单——无需调探索系数 c。",
+      "latex": {
+        "title": "决策方式对比",
+        "latex": "\\text{UCB:}\\ \\arg\\max\\,\\hat{\\mu}+bonus\\quad;\\quad \\text{TS:}\\ \\arg\\max\\,\\tilde{\\theta},\\ \\tilde{\\theta}\\sim\\mathrm{Beta}(\\alpha,\\beta)",
+        "explanation": "UCB 利用置信上界；TS 利用后验采样。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "更平滑的探索",
+      "body": "新臂 α=β=1（Uniform）：采样值均匀分布于 [0,1]，有合理概率被选中，但不会永远霸占（采样值随机）。随着数据积累，后验收缩至真实 CTR 附近，采样值稳定——自动从探索转向利用。\n\n对比 ε-greedy：TS 的探索量随不确定性自适应；ε-greedy 的探索量固定，与臂的质量无关。"
+    },
+    {
+      "step": 5,
+      "title": "推荐场景实践",
+      "body": "每条候选物品维护 (α, β)；或在类目级做 TS 再映射到物品。与精排结合：在 Top-50 内做 TS 选 1 个探索槽，其余按精排。\n\nContextual TS（Linear TS、Neural TS）用用户特征调节先验，解决「不同用户对同一物品 CTR 不同」。非平稳 TS 可对 α,β 做指数衰减。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：Beta Thompson Sampling",
+      "body": "下面实现 Bernoulli TS，对比 3 条臂在 100 轮后的选臂分布。",
+      "code": {
+        "title": "Thompson Sampling (Beta-Bernoulli)",
+        "language": "python",
+        "code": "import numpy as np\n\nclass ThompsonSampling:\n    def __init__(self, n_arms):\n        self.alpha = np.ones(n_arms)   # 先验 Beta(1,1)\n        self.beta = np.ones(n_arms)\n\n    def select(self):\n        samples = np.random.beta(self.alpha, self.beta)\n        return int(np.argmax(samples))\n\n    def update(self, arm, reward):\n        if reward:\n            self.alpha[arm] += 1\n        else:\n            self.beta[arm] += 1\n\n# 真实 CTR: [0.3, 0.5, 0.1] — TS 会快速锁定 arm=1，同时早期探索 arm=2\nts = ThompsonSampling(3)\nfor _ in range(200):\n    arm = ts.select()\n    reward = np.random.rand() < [0.3, 0.5, 0.1][arm]\n    ts.update(arm, reward)\n# ts.alpha / (ts.alpha + ts.beta) → 后验 CTR 估计"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "贝叶斯视角：CTR 是不确定的",
+      "description": "UCB 把 μ̂ 当点估计再加 bonus。TS 认为 CTR 本身是随机变量：臂 a 的真实 CTR θ_a ~ Beta(α_a, β_a)。观测点击 → "
+    },
+    {
+      "id": "2",
+      "label": "采样决策流程",
+      "description": "每轮：对每条臂 a，从 Beta(α_a, β_a) 采样 θ̃_a；选 argmax θ̃_a 的臂展示；观测 reward 后更新对应 α 或 β。\n\n采样"
+    },
+    {
+      "id": "3",
+      "label": "与 UCB 的对比",
+      "description": "UCB：确定性选臂，bonus 公式显式；理论 regret 界清晰（O(log T)）。TS：随机选臂，regret 界证明更难，但有限 horizon 实验"
+    },
+    {
+      "id": "4",
+      "label": "更平滑的探索",
+      "description": "新臂 α=β=1（Uniform）：采样值均匀分布于 [0,1]，有合理概率被选中，但不会永远霸占（采样值随机）。随着数据积累，后验收缩至真实 CTR 附近，采"
+    },
+    {
+      "id": "5",
+      "label": "推荐场景实践",
+      "description": "每条候选物品维护 (α, β)；或在类目级做 TS 再映射到物品。与精排结合：在 Top-50 内做 TS 选 1 个探索槽，其余按精排。\n\nContextua"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：Beta Thompson Sampling",
+      "description": "下面实现 Bernoulli TS，对比 3 条臂在 100 轮后的选臂分布。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  prior[Beta 先验] --> observe[观测点击/未点击]\n  observe --> posterior[Beta 后验更新]\n  posterior --> sample[\"采样 θ_a ~ Beta\"]\n  sample --> arm[选 argmax θ_a]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

@@ -1,0 +1,118 @@
+{
+  "slug": "kg-rec",
+  "name": "知识图谱推荐",
+  "name_en": "Knowledge Graph Recommendation",
+  "category": "advanced-topics",
+  "difficulty": "expert",
+  "datasets": [
+    "lastfm"
+  ],
+  "tags": [
+    "KG"
+  ],
+  "demo_mode": "concept",
+  "summary": "利用实体关系增强推荐。",
+  "intuition": "纯 ID 协同过滤在稀疏数据下学不好 embedding，也无法解释「为什么推荐」。知识图谱用 (头实体, 关系, 尾实体) 三元组编码语义——电影→导演→其他电影、歌手→专辑→相似歌手——RippleNet 沿路径传播、KGAT 用注意力聚合，兼顾推荐与可解释性。",
+  "overview": "纯 ID 协同过滤在稀疏数据下学不好 embedding，也无法解释「为什么推荐」。知识图谱用 (头实体, 关系, 尾实体) 三元组编码语义——电影→导演→其他电影、歌手→专辑→相似歌手——RippleNet 沿路径传播、KGAT 用注意力聚合，兼顾推荐与可解释性。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "知识图谱与三元组",
+      "body": "KG 由实体（电影、导演、演员、类型）和关系组成。每条知识是一个三元组 (h, r, t)，如 (Inception, directed_by, Nolan)、(Nolan, directed, Interstellar)。\n\n推荐中 KG 补充协同信号：用户只看过 Inception，KG 可沿 directed_by → Nolan → directed → Interstellar 发现相关电影，即使用户很少与看过 Interstellar 的人重叠。",
+      "latex": {
+        "title": "三元组",
+        "latex": "(h,r,t)\\in\\mathcal{G},\\quad h,t\\in\\mathcal{E},\\ r\\in\\mathcal{R}",
+        "explanation": "E 为实体集，R 为关系集；LastFM 中实体含 artist/album/user。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "KG 如何增强推荐",
+      "body": "CF 只看 user-item 矩阵，数据稀疏时 embedding 学不好。KG 提供结构化先验：相似实体通过关系相连，传播偏好。\n\n额外收益：可解释性——推荐 Interstellar 因为「你喜欢 Nolan 的其他作品」，路径可在 UI 展示。冷启动物品只要有 KG 链接（导演、演员已知），就能被关联到。",
+      "diagram": "flowchart LR\n  user[用户看过 Inception] --> hop1[directed_by Nolan]\n  hop1 --> hop2[directed Interstellar]\n  hop2 --> rec[推荐 Interstellar]"
+    },
+    {
+      "step": 3,
+      "title": "RippleNet：路径传播",
+      "body": "RippleNet 从用户历史物品出发，在 KG 上逐跳传播「激活」。第 k 跳：对历史物品相关的三元组，用关系 embedding 变换尾实体，与用户 embedding 算内积得注意力权重，加权聚合尾实体 embedding 作为 k 跳响应。\n\n多跳 ripple 叠加后与候选物品 embedding 匹配打分。路径即 ripple 经过的三元组链，天然可解释。",
+      "latex": {
+        "title": "RippleNet 第 k 跳响应",
+        "latex": "\\mathbf{o}_i^{(k)}=\\sum_{(h,r,t)\\in\\mathcal{N}_i^{(k)}}\\alpha_{iht}\\,\\mathbf{t},\\quad \\alpha_{iht}=\\mathrm{softmax}(\\mathbf{u}^\\top\\mathbf{r}\\,\\mathbf{t})",
+        "explanation": "N_i^{(k)} 为第 k 跳邻居三元组；u 为用户 embedding。"
+      },
+      "diagram": "flowchart TD\n  hist[用户历史物品] --> hop1[1-hop 三元组]\n  hop1 --> attn1[注意力加权]\n  attn1 --> hop2[2-hop 三元组]\n  hop2 --> attn2[注意力加权]\n  attn2 --> score[与候选匹配]"
+    },
+    {
+      "step": 4,
+      "title": "KGAT：图注意力聚合",
+      "body": "KGAT 把 user-item 交互也视为 KG 中的关系（user_interact_item），在扩展图上做 GAT 式消息传递。对实体 i 的邻居 j，注意力 e_ij = LeakyReLU(a^T [e_i || e_r || e_j])，归一化后聚合邻居 embedding。\n\n相比 RippleNet 的固定跳数，KGAT 端到端学习注意力权重，自动发现哪些关系/邻居对推荐更重要。",
+      "latex": {
+        "title": "KGAT 注意力系数",
+        "latex": "\\alpha_{ij}=\\mathrm{softmax}_j\\!\\left(\\mathrm{LeakyReLU}\\!\\left(\\mathbf{a}^\\top[\\mathbf{e}_i\\|\\mathbf{e}_r\\|\\mathbf{e}_j]\\right)\\right)",
+        "explanation": "|| 为拼接；多层传播后得到用户/物品最终 embedding。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "可解释性：路径作为推荐理由",
+      "body": "KG 推荐的一大优势是可生成自然语言解释：「推荐《Interstellar》，因为你喜欢 Christopher Nolan 的《Inception》」。RippleNet 的 ripple set 或 KGAT 的高注意力边即解释路径。\n\n工程落地：离线预计算热门路径模板；在线匹配用户历史触发对应模板。比 post-hoc 解释（LIME/SHAP）更忠实，因为路径是模型推理的一部分。"
+    },
+    {
+      "step": 6,
+      "title": "教学演示：三元组路径检索",
+      "body": "下面用简化三元组表演示从用户历史出发的 2-hop 路径发现——RippleNet/KGAT 的直觉基础。",
+      "code": {
+        "title": "KG 多跳路径发现",
+        "language": "python",
+        "code": "from collections import defaultdict\n\n# 简化 KG: (head, relation, tail)\ntriples = [\n    (\"Inception\", \"directed_by\", \"Nolan\"),\n    (\"Interstellar\", \"directed_by\", \"Nolan\"),\n    (\"Dark Knight\", \"directed_by\", \"Nolan\"),\n    (\"Inception\", \"genre\", \"Sci-Fi\"),\n    (\"Matrix\", \"genre\", \"Sci-Fi\"),\n]\n\n# 建索引: head → [(relation, tail), ...]\nadj = defaultdict(list)\nfor h, r, t in triples:\n    adj[h].append((r, t))\n\ndef ripple_paths(seed_items, max_hops=2):\n    \"\"\"从种子物品出发找可达实体（RippleNet 直觉）\"\"\"\n    visited = set(seed_items)\n    frontier = set(seed_items)\n    for hop in range(max_hops):\n        next_frontier = set()\n        for entity in frontier:\n            for rel, tail in adj.get(entity, []):\n                if tail not in visited:\n                    visited.add(tail)\n                    next_frontier.add(tail)\n        frontier = next_frontier\n    return visited - set(seed_items)\n\n# ripple_paths([\"Inception\"]) → {Nolan, Sci-Fi, Interstellar, ...}"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "知识图谱与三元组",
+      "description": "KG 由实体（电影、导演、演员、类型）和关系组成。每条知识是一个三元组 (h, r, t)，如 (Inception, directed_by, Nolan)、"
+    },
+    {
+      "id": "2",
+      "label": "KG 如何增强推荐",
+      "description": "CF 只看 user-item 矩阵，数据稀疏时 embedding 学不好。KG 提供结构化先验：相似实体通过关系相连，传播偏好。\n\n额外收益：可解释性——推"
+    },
+    {
+      "id": "3",
+      "label": "RippleNet：路径传播",
+      "description": "RippleNet 从用户历史物品出发，在 KG 上逐跳传播「激活」。第 k 跳：对历史物品相关的三元组，用关系 embedding 变换尾实体，与用户 emb"
+    },
+    {
+      "id": "4",
+      "label": "KGAT：图注意力聚合",
+      "description": "KGAT 把 user-item 交互也视为 KG 中的关系（user_interact_item），在扩展图上做 GAT 式消息传递。对实体 i 的邻居 j，"
+    },
+    {
+      "id": "5",
+      "label": "可解释性：路径作为推荐理由",
+      "description": "KG 推荐的一大优势是可生成自然语言解释：「推荐《Interstellar》，因为你喜欢 Christopher Nolan 的《Inception》」。Rip"
+    },
+    {
+      "id": "6",
+      "label": "教学演示：三元组路径检索",
+      "description": "下面用简化三元组表演示从用户历史出发的 2-hop 路径发现——RippleNet/KGAT 的直觉基础。"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  ui[user-item 交互] --> model[KG 推荐模型]\n  kg[\"KG 三元组 (h,r,t)\"] --> model\n  model --> score[偏好预测]\n  model --> path[可解释路径]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

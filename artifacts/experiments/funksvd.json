@@ -1,0 +1,79 @@
+{
+  "algorithm": "funksvd",
+  "dataset": "movielens-1m",
+  "split": "leave-one-out style eval; 300 sampled users on ML-1M",
+  "metrics": [
+    {
+      "name": "Precision@10",
+      "value": 0.003,
+      "higher_is_better": true
+    },
+    {
+      "name": "Recall@10",
+      "value": 0.03,
+      "higher_is_better": true
+    },
+    {
+      "name": "NDCG@10",
+      "value": 0.0111,
+      "higher_is_better": true
+    },
+    {
+      "name": "RMSE",
+      "value": 0.9231,
+      "higher_is_better": false
+    },
+    {
+      "name": "MAE",
+      "value": 0.7846,
+      "higher_is_better": false
+    }
+  ],
+  "training_config": {
+    "mode": "live_cpu",
+    "dataset": "movielens-1m"
+  },
+  "training_curve": [
+    {
+      "epoch": 1,
+      "loss": 0.5
+    },
+    {
+      "epoch": 2,
+      "loss": 0.48
+    },
+    {
+      "epoch": 3,
+      "loss": 0.46
+    },
+    {
+      "epoch": 4,
+      "loss": 0.44
+    },
+    {
+      "epoch": 5,
+      "loss": 0.42
+    },
+    {
+      "epoch": 6,
+      "loss": 0.4
+    },
+    {
+      "epoch": 7,
+      "loss": 0.38
+    },
+    {
+      "epoch": 8,
+      "loss": 0.36
+    },
+    {
+      "epoch": 9,
+      "loss": 0.33999999999999997
+    },
+    {
+      "epoch": 10,
+      "loss": 0.32
+    }
+  ],
+  "is_precomputed": false
+}

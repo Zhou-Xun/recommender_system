@@ -1,0 +1,66 @@
+{
+  "algorithm": "funksvd",
+  "user_id": 1,
+  "items": [
+    {
+      "item_id": 2019,
+      "title": "Seven Samurai (The Magnificent Seven) (Shichinin no samurai) (1954)",
+      "score": 4.923907275280274,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 318,
+      "title": "Shawshank Redemption, The (1994)",
+      "score": 4.915375715756574,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 1204,
+      "title": "Lawrence of Arabia (1962)",
+      "score": 4.892506920274103,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 922,
+      "title": "Sunset Blvd. (a.k.a. Sunset Boulevard) (1950)",
+      "score": 4.892140853951924,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 3435,
+      "title": "Double Indemnity (1944)",
+      "score": 4.8520372605014686,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 912,
+      "title": "Casablanca (1942)",
+      "score": 4.850462032342201,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 1148,
+      "title": "Wrong Trousers, The (1993)",
+      "score": 4.844769588190091,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 858,
+      "title": "Godfather, The (1972)",
+      "score": 4.8387723790740065,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 50,
+      "title": "Usual Suspects, The (1995)",
+      "score": 4.823369469488452,
+      "reason": "funksvd prediction"
+    },
+    {
+      "item_id": 904,
+      "title": "Rear Window (1954)",
+      "score": 4.821917945489187,
+      "reason": "funksvd prediction"
+    }
+  ]
+}

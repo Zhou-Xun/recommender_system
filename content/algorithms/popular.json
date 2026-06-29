@@ -1,0 +1,113 @@
+{
+  "slug": "popular",
+  "name": "Popular",
+  "name_en": "Popularity Baseline",
+  "category": "baselines",
+  "difficulty": "beginner",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "baseline"
+  ],
+  "demo_mode": "live",
+  "summary": "按全局热度排序的基线。",
+  "intuition": "Popular（热门推荐）按全局交互次数或评分总和排序，对所有用户返回相同 Top-N 榜单。在 MovieLens 1M 上，《肖申克的救赎》《教父》等经典常年霸榜——它是个性化模型的「底线」：若 UserCF 跑不过热门，说明协同信号没学好。",
+  "overview": "Popular（热门推荐）按全局交互次数或评分总和排序，对所有用户返回相同 Top-N 榜单。在 MovieLens 1M 上，《肖申克的救赎》《教父》等经典常年霸榜——它是个性化模型的「底线」：若 UserCF 跑不过热门，说明协同信号没学好。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "最简单的「推荐」",
+      "body": "热门基线统计每部电影被评次数 count(i) 或评分总和 sum(i)，按降序取 Top-N。无需用户 ID，无需训练，SQL GROUP BY 即可实现。\n\nMovieLens 1M 中《肖申克的救赎》有 2500+ 条评分、均分 4.5+，天然霸榜。新用户冷启动时，热门榜也是合理兜底——大多数人确实更可能接受经典高分片。",
+      "latex": {
+        "title": "简单热度",
+        "latex": "\\mathrm{pop}(i)=\\sum_{u} r_{ui}\\quad\\text{或}\\quad \\mathrm{pop}(i)=|\\{u:r_{ui}>0\\}|",
+        "explanation": "评分总和或交互次数；未区分用户个性。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "为什么必须报告 Popular 基线",
+      "body": "推荐论文若不对比热门，Recall 数字可能「虚高」：矩阵极度稀疏时，推热门片容易命中测试集里的 blockbuster。工业 A/B 测试里，新模型必须显著击败「只推热门」才有上线价值。\n\nPopular 还提供 Recall@K 的上界参考：非个性化策略的天花板有限，个性化模型应在长尾覆盖上拉开差距，而非仅在头部重复热门。",
+      "diagram": "flowchart TD\n  model[\"你的模型 Recall@10\"] --> cmp{\"显著 > Popular?\"}\n  cmp -->|是| ok[\"协同信号有效\"]\n  cmp -->|否| fix[\"检查泄漏 / 特征 / 训练\"]"
+    },
+    {
+      "step": 3,
+      "title": "Bayesian Average：平衡质量与热度",
+      "body": "纯 count 偏向「评的人多但分一般」的片。Bayesian Average 把物品均分向全局先验 m 收缩：score(i) = (C/(C+m))·avg_i + (m/(C+m))·μ，C 为评分数，μ 为全局均分，m 为先验强度（如 10）。\n\n效果：新片少量五星不会立刻超神，经典片大量四分稳步靠前。IMDB Top 250 用类似思路。MovieLens 实验中 m=10~50 是常见起点。",
+      "latex": {
+        "title": "Bayesian Average",
+        "latex": "\\mathrm{score}(i)=\\frac{C_i}{C_i+m}\\bar{r}_i+\\frac{m}{C_i+m}\\mu",
+        "explanation": "C_i 为物品 i 评分数，m 为先验伪计数，μ 为全局均分。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "局限与组合策略",
+      "body": "热门无个性化：电影爱好者和小众纪录片用户看到同一榜单。多样性差，无法挖掘长尾。生产系统把 Popular 作为多路召回之一（占 5–15% 槽位），与 CF、内容、双塔并行，再经精排融合。\n\n评估时务必固定 Popular 实现（同一 m、同一统计口径），避免基线被无意弱化。"
+    },
+    {
+      "step": 5,
+      "title": "MovieLens 统计示例",
+      "body": "本教学站点对 MovieLens 1M 预计算热门榜：按评分数与 Bayesian 均分两种口径可切换。代码层面只需一次聚合 offline，在线 O(1) 查表返回。",
+      "code": {
+        "title": "Popular + Bayesian Average",
+        "language": "python",
+        "code": "import numpy as np\n\ndef popular_scores(matrix, method=\"count\", m=10):\n    \"\"\"matrix: (users, items) 评分矩阵\"\"\"\n    counts = (matrix > 0).sum(axis=0).astype(float)\n    sums = matrix.sum(axis=0)\n    mu = matrix[matrix > 0].mean()\n\n    if method == \"count\":\n        return counts\n    if method == \"sum\":\n        return sums\n    # Bayesian average\n    avg = np.where(counts > 0, sums / counts, 0.0)\n    return (counts / (counts + m)) * avg + (m / (counts + m)) * mu"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [
+    {
+      "title": "交互次数",
+      "latex": "\\mathrm{pop}(i)=|\\{u\\in U: r_{ui}>0\\}|",
+      "explanation": "被多少用户评过/交互过。"
+    },
+    {
+      "title": "Bayesian Average",
+      "latex": "\\mathrm{score}(i)=\\frac{C_i\\bar{r}_i+m\\mu}{C_i+m}",
+      "explanation": "平衡样本量与均分，抑制小样本噪声。"
+    }
+  ],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "最简单的「推荐」",
+      "description": "热门基线统计每部电影被评次数 count(i) 或评分总和 sum(i)，按降序取 Top-N。无需用户 ID，无需训练，SQL GROUP BY 即可实现。\n"
+    },
+    {
+      "id": "2",
+      "label": "为什么必须报告 Popular 基线",
+      "description": "推荐论文若不对比热门，Recall 数字可能「虚高」：矩阵极度稀疏时，推热门片容易命中测试集里的 blockbuster。工业 A/B 测试里，新模型必须显著击"
+    },
+    {
+      "id": "3",
+      "label": "Bayesian Average：平衡质量与热度",
+      "description": "纯 count 偏向「评的人多但分一般」的片。Bayesian Average 把物品均分向全局先验 m 收缩：score(i) = (C/(C+m))·avg"
+    },
+    {
+      "id": "4",
+      "label": "局限与组合策略",
+      "description": "热门无个性化：电影爱好者和小众纪录片用户看到同一榜单。多样性差，无法挖掘长尾。生产系统把 Popular 作为多路召回之一（占 5–15% 槽位），与 CF、内"
+    },
+    {
+      "id": "5",
+      "label": "MovieLens 统计示例",
+      "description": "本教学站点对 MovieLens 1M 预计算热门榜：按评分数与 Bayesian 均分两种口径可切换。代码层面只需一次聚合 offline，在线 O(1) 查"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart LR\n  R[\"MovieLens 1M 评分\"] --> agg[\"按电影聚合 count / sum\"]\n  agg --> sort[\"降序排序\"]\n  sort --> topn[\"全局 Top-N 热门榜\"]\n  topn --> all[\"所有用户同一列表\"]",
+  "code_blocks": [],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

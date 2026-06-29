@@ -1,0 +1,103 @@
+{
+  "slug": "poly2",
+  "name": "Poly2",
+  "name_en": "Polynomial Feature Crossing",
+  "category": "feature-crossing",
+  "difficulty": "intermediate",
+  "datasets": [
+    "criteo"
+  ],
+  "tags": [
+    "crossing"
+  ],
+  "demo_mode": "concept",
+  "summary": "暴力二阶交叉，参数爆炸且无法泛化稀疏组合。",
+  "intuition": "Poly2 在逻辑回归基础上为每对特征 (i,j) 显式学习交叉权重 w_ij，是理解 FM「因子分解」之前必须经历的暴力方案：参数 O(n²)、稀疏组合无法泛化。",
+  "overview": "Poly2 在逻辑回归基础上为每对特征 (i,j) 显式学习交叉权重 w_ij，是理解 FM「因子分解」之前必须经历的暴力方案：参数 O(n²)、稀疏组合无法泛化。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "二阶多项式：显式交叉项",
+      "body": "Poly2 模型在 LR 的线性项之外，加入所有特征对的乘积项 x_i x_j（通常 i<j）。当 x 是 one-hot 时，x_i x_j=1 仅当特征 i 与 j 同时出现——等价于「组合特征」是否激活。\n\n例如 Criteo 中「已安装 App_A」与「曝光广告类别=游戏」同时出现时，对应交叉项为 1，模型学习该组合的额外 log-odds 偏移 w_ij。这比人工枚举部分交叉更系统，但仍是对每一对组合单独设参。",
+      "latex": {
+        "title": "Poly2 模型",
+        "latex": "\\hat{y}=\\sigma\\!\\left(w_0+\\sum_i w_i x_i+\\sum_{i<j}w_{ij}x_i x_j\\right)",
+        "explanation": "w_ij 是特征 i 与 j 共现时的交叉权重；one-hot 下 x_i x_j 为 0 或 1。"
+      }
+    },
+    {
+      "step": 2,
+      "title": "参数爆炸：Criteo 尺度下的数字",
+      "body": "设活跃特征维度 n≈10^6（哈希后词典大小），二阶项数量 C(n,2)≈5×10^11。即使只存非零 w_ij，绝大多数配对在训练集中从未共现——梯度从未触及，w_ij 保持初值 0 或随机噪声。\n\n存储亦不可行：float32 的 10^11 参数需约 400GB 内存。工业界不会直接训练全量 Poly2，但它揭示了核心矛盾：我们需要交叉，但不能为每个组合单独存参数。"
+    },
+    {
+      "step": 3,
+      "title": "稀疏共现：学不到的组合",
+      "body": "训练集有 10^8 条 Criteo 样本，看似很多，但分散到 10^12 级组合空间仍极度稀疏。「用户 u 从未与广告位 p 组合出现」时 w_up 无观测；测试时该组合出现，预测只能依赖主效应 w_u、w_p，无法捕捉交互。\n\n更糟的是过拟合：某对组合在训练集出现 3 次且全点击，w_ij 会飙到极大正值，测试集泛化崩溃。Poly2 没有低秩或共享结构来「借」其他组合的信息。"
+    },
+    {
+      "step": 4,
+      "title": "与 LR、哈希交叉的关系",
+      "body": "工程上常用「哈希交叉」折中：把 (field_A, field_B) 哈希到固定桶，等价于随机合并大量 w_ij，参数从 O(n²) 降到 O(B)。这是 Poly2 的近似，仍无泛化到未见桶外组合的能力。\n\nFM 的洞见：不存 w_ij 本身，而令 w_ij=⟨v_i,v_j⟩，用 k 维隐向量共享参数。一个特征在与多种其他特征交叉时共同塑造 v_i，从而对未见配对也能给出非零交叉分数。"
+    },
+    {
+      "step": 5,
+      "title": "教学意义：FM 的动机",
+      "body": "Poly2 回答「交叉有用」；FM 回答「如何可扩展地学交叉」。理解 Poly2 的失败，才能体会因子分解不是数学技巧，而是稀疏高维场景下的必需结构。\n\n在 MovieLens 二值化 CTR 任务上，若只对 user×item 做 Poly2，参数量 O(|U|·|I|) 仍过大；FM 把每侧压到 k 维，是同一思路的延续。",
+      "latex": {
+        "title": "从 Poly2 到 FM",
+        "latex": "w_{ij}\\approx\\langle\\mathbf{v}_i,\\mathbf{v}_j\\rangle,\\quad |\\{\\mathbf{v}_i\\}|=O(nk)\\ll O(n^2)",
+        "explanation": "用低秩内积近似交叉权重矩阵，参数从平方降到线性×k。"
+      }
+    }
+  ],
+  "use_cases": [
+    "通用推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "二阶多项式：显式交叉项",
+      "description": "Poly2 模型在 LR 的线性项之外，加入所有特征对的乘积项 x_i x_j（通常 i<j）。当 x 是 one-hot 时，x_i x_j=1 仅当特征 i"
+    },
+    {
+      "id": "2",
+      "label": "参数爆炸：Criteo 尺度下的数字",
+      "description": "设活跃特征维度 n≈10^6（哈希后词典大小），二阶项数量 C(n,2)≈5×10^11。即使只存非零 w_ij，绝大多数配对在训练集中从未共现——梯度从未触及"
+    },
+    {
+      "id": "3",
+      "label": "稀疏共现：学不到的组合",
+      "description": "训练集有 10^8 条 Criteo 样本，看似很多，但分散到 10^12 级组合空间仍极度稀疏。「用户 u 从未与广告位 p 组合出现」时 w_up 无观测；"
+    },
+    {
+      "id": "4",
+      "label": "与 LR、哈希交叉的关系",
+      "description": "工程上常用「哈希交叉」折中：把 (field_A, field_B) 哈希到固定桶，等价于随机合并大量 w_ij，参数从 O(n²) 降到 O(B)。这是 Po"
+    },
+    {
+      "id": "5",
+      "label": "教学意义：FM 的动机",
+      "description": "Poly2 回答「交叉有用」；FM 回答「如何可扩展地学交叉」。理解 Poly2 的失败，才能体会因子分解不是数学技巧，而是稀疏高维场景下的必需结构。\n\n在 M"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  x[\"稀疏 x: n 个活跃特征\"] --> linear[\"一阶: Σ w_i x_i\"]\n  x --> pairs[\"二阶: 所有 (i,j) 对 x_i x_j\"]\n  linear --> sum[\"logit\"]\n  pairs --> wij[\"每对独立 w_ij\"]\n  wij --> sum\n  sum --> sig[\"σ → CTR\"]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/poly2.py\n# Polynomial Feature Crossing",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

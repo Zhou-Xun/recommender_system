@@ -1,0 +1,13 @@
+{
+  "slug": "yelp",
+  "name": "Yelp Open Dataset",
+  "description": "本地生活商户评论数据，含评分、文本与商户属性。",
+  "source_url": "https://www.yelp.com/dataset",
+  "license_note": "仅限个人/教育/研究；不可公开再分发原始数据。",
+  "fields": [
+    {"name": "business_id", "type": "string", "description": "商户 ID"},
+    {"name": "stars", "type": "float", "description": "评分"},
+    {"name": "categories", "type": "text", "description": "商户类别"}
+  ],
+  "applicable_algorithms": ["content-based", "itemcf", "lr"]
+}

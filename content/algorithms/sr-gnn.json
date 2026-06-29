@@ -1,0 +1,111 @@
+{
+  "slug": "sr-gnn",
+  "name": "SR-GNN",
+  "name_en": "Session-based GNN",
+  "category": "graph",
+  "difficulty": "expert",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "GNN",
+    "session"
+  ],
+  "demo_mode": "concept",
+  "summary": "会话图神经网络。",
+  "intuition": "SR-GNN（Session-based Recommendation with GNN, Wu et al., 2019）将会话序列构建为有向图：相邻点击构成边，用 GNN 在图上传播捕捉物品转移结构，再经 attention pooling 得到会话表示，预测下一物品。相比线性 RNN，显式建模「物品间跳转」关系。",
+  "overview": "SR-GNN（Session-based Recommendation with GNN, Wu et al., 2019）将会话序列构建为有向图：相邻点击构成边，用 GNN 在图上传播捕捉物品转移结构，再经 attention pooling 得到会话表示，预测下一物品。相比线性 RNN，显式建模「物品间跳转」关系。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "会话图构建",
+      "body": "给定会话序列 [v₁, v₂, …, vₙ]，SR-GNN 构建有向图 G_s：每个唯一物品为一个节点（重复出现共享同一节点）；若 vᵢ 在时序上紧接 vⱼ 出现，则添加有向边 vᵢ → vⱼ，边权可累计共现次数或设为 1。\n\n与把序列当作链式 RNN 输入不同，图结构显式保留「哪些物品之间常相邻跳转」，且同一物品多次出现时节点表示可融合多次上下文。会话图通常很小（节点数 ≤ 序列长度），单图 GNN 计算量可控。",
+      "diagram": "flowchart LR\n  seq[\"A→B→C→B→D\"] --> graph[\"节点 A,B,C,D + 有向边\"]\n  graph --> gnn[GNN]"
+    },
+    {
+      "step": 2,
+      "title": "GNN 节点传播",
+      "body": "每个节点初始化为物品 embedding x_i^{(0)} = e_{v_i}。第 l 层 GNN 从入边邻居聚合信息：x_i^{(l)} = σ(W · ∑_{j∈N_in(i)} α_{ji} x_j^{(l−1)})。注意力系数 α_{ji} 由边 (j,i) 两端节点表示经小网络计算，区分不同邻居的重要性。\n\n多层传播后，每个节点的表示融合了其在会话图中的多跳邻域结构，比单独 embedding 更富含「在本 session 内」的局部语义。",
+      "latex": {
+        "title": "GNN 聚合",
+        "latex": "\\mathbf{x}_i^{(l)} = \\sigma\\!\\left(\\mathbf{W} \\sum_{j\\in\\mathcal{N}_{\\mathrm{in}}(i)} \\alpha_{ji} \\mathbf{x}_j^{(l-1)}\\right)",
+        "explanation": "α_{ji} 为边注意力权重；σ 为 sigmoid 或 ReLU。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "会话级 Attention Pooling",
+      "body": "GNN 输出各节点表示 {x₁, x₂, …, x_m}，需汇总会话级向量 s_g。SR-GNN 用 attention pooling：用最后一个点击物品 v_n 的表示作为 query，计算各节点与 query 的相关性 β_i，会话表示 s_g = ∑ β_i x_i。\n\n以末次点击为 query 的动机是：下一物品预测强依赖「刚看过什么」；attention 让与会话末尾相关的节点（含重复出现的末物品）获得更高权重，同时保留图中其他节点的结构信息。",
+      "latex": {
+        "title": "会话表示",
+        "latex": "\\mathbf{s}_g = \\sum_{i=1}^{m} \\beta_i \\mathbf{x}_i, \\quad \\beta_i = \\mathrm{softmax}(\\mathbf{x}_n^\\top \\mathbf{W} \\mathbf{x}_i)",
+        "explanation": "x_n 为末次点击物品节点表示；β_i 为节点 i 对会话的贡献权重。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "下一物品预测与训练",
+      "body": "会话表示 s_g 与候选物品 embedding 做内积打分，对真实下一物品优化交叉熵或 BPR。每个 session 构成一张独立图，batch 内多图可并行处理（节点数不同时需 padding 或图 batch 工具如 PyG）。\n\nSR-GNN 在 Yoochoose、Diginetica 等会话数据集上优于 GRU4Rec，证明图结构对捕捉「来回跳转」（如 A→B→A→C）比单向 RNN 更自然——重复访问在图中体现为节点自环与多入边。",
+      "latex": {
+        "title": "下一物品打分",
+        "latex": "s(i) = \\mathbf{s}_g^\\top \\mathbf{e}_i",
+        "explanation": "s_g 为会话图 pooling 后的向量；e_i 为候选物品 embedding。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "与 GRU4Rec / GCSAN 的关系",
+      "body": "GRU4Rec 把会话当线性序列，SR-GNN 把会话当图——二者互补。后续 GCSAN 在图上叠加 Self-Attention，TAGNN 引入全局会话图，均延续「会话 = 图」范式。\n\n局限方面：每 session 需现场构图与 GNN 传播，在线延迟高于预计算 embedding 的 RNN；会话极短时图退化为链，优势减弱。工业界常在离线召回阶段用 SR-GNN 类模型，在线仍用轻量 RNN/Transformer 精排。",
+      "diagram": "flowchart LR\n  gru[GRU4Rec: 线性序列] --> rnn[时序递推]\n  srgnn[SR-GNN: 会话图] --> struct[显式转移结构]"
+    }
+  ],
+  "use_cases": [
+    "社交/二部图推荐"
+  ],
+  "assumptions": [
+    "历史交互可预测未来偏好"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "会话图构建",
+      "description": "给定会话序列 [v₁, v₂, …, vₙ]，SR-GNN 构建有向图 G_s：每个唯一物品为一个节点（重复出现共享同一节点）；若 vᵢ 在时序上紧接 vⱼ 出"
+    },
+    {
+      "id": "2",
+      "label": "GNN 节点传播",
+      "description": "每个节点初始化为物品 embedding x_i^{(0)} = e_{v_i}。第 l 层 GNN 从入边邻居聚合信息：x_i^{(l)} = σ(W · ∑"
+    },
+    {
+      "id": "3",
+      "label": "会话级 Attention Pooling",
+      "description": "GNN 输出各节点表示 {x₁, x₂, …, x_m}，需汇总会话级向量 s_g。SR-GNN 用 attention pooling：用最后一个点击物品 v"
+    },
+    {
+      "id": "4",
+      "label": "下一物品预测与训练",
+      "description": "会话表示 s_g 与候选物品 embedding 做内积打分，对真实下一物品优化交叉熵或 BPR。每个 session 构成一张独立图，batch 内多图可并行"
+    },
+    {
+      "id": "5",
+      "label": "与 GRU4Rec / GCSAN 的关系",
+      "description": "GRU4Rec 把会话当线性序列，SR-GNN 把会话当图——二者互补。后续 GCSAN 在图上叠加 Self-Attention，TAGNN 引入全局会话图，"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  session[会话序列] --> build[构建会话图]\n  build --> gnn[GNN 多层传播]\n  gnn --> pool[Attention Session Pooling]\n  pool --> sess[会话向量]\n  sess --> next[下一物品预测]",
+  "code_blocks": [
+    {
+      "language": "python",
+      "title": "核心计算",
+      "code": "# 参考 ml/models/sr-gnn.py\n# Session-based GNN",
+      "file_ref": null
+    }
+  ],
+  "related": [
+    "popular",
+    "lr"
+  ],
+  "complexity": "随数据规模增长"
+}

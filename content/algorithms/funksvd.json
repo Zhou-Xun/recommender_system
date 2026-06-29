@@ -1,0 +1,124 @@
+{
+  "slug": "funksvd",
+  "name": "FunkSVD / LFM",
+  "name_en": "FunkSVD Latent Factor Model",
+  "category": "matrix-factorization",
+  "difficulty": "intermediate",
+  "datasets": [
+    "movielens-1m"
+  ],
+  "tags": [
+    "MF",
+    "SGD"
+  ],
+  "demo_mode": "live",
+  "summary": "用 SGD 在稀疏评分上学习隐向量，工业界矩阵分解基石。",
+  "intuition": "FunkSVD 是 Netflix Prize 时代的矩阵分解标准做法：不为缺失评分填假值，只在真实观测到的 (u,i,r) 上用 SGD 学习用户/物品隐向量，用内积预测偏好。",
+  "overview": "FunkSVD 是 Netflix Prize 时代的矩阵分解标准做法：不为缺失评分填假值，只在真实观测到的 (u,i,r) 上用 SGD 学习用户/物品隐向量，用内积预测偏好。",
+  "chapters": [
+    {
+      "step": 1,
+      "title": "协同过滤缺什么",
+      "body": "UserCF / ItemCF 能推荐，但每个用户只是一长串历史评分，物品也只是「被谁评过几分」——没有紧凑的「品味画像」。当用户和电影上百万时，相似度矩阵存不下，也解释不了「为什么喜欢」。\n\n矩阵分解的核心假设：每个用户、每部电影都可以用一个 k 维向量表示（k 通常 20–100）。向量的每一维不对应人工标签，而是模型自己学出来的潜在因子——可能对应「动作偏好」「年代口味」等，也可能混合了多种因素。用户与电影的匹配度 = 两个向量在潜空间里的对齐程度。",
+      "diagram": "flowchart LR\n  cf[\"UserCF: 找相似邻居\"] --> limit[\"无紧凑表示 / 难扩展\"]\n  mf[\"MF: 每用户/物品 k 维向量\"] --> dot[\"内积 = 偏好强度\"]"
+    },
+    {
+      "step": 2,
+      "title": "矩阵如何被分解",
+      "body": "把评分矩阵 R（n_users × n_items）近似为两个瘦矩阵的乘积：R ≈ P Q^T。P 的每一行 p_u 是用户 u 的隐向量，Q 的每一行 q_i 是物品 i 的隐向量。预测用户 u 对物品 i 的评分就是 p_u 与 q_i 的内积。\n\n关键：我们从不构造完整的稠密 R。MovieLens 1M 约有 100 万条评分，矩阵却有 2300 多万格——96% 以上是空的。FunkSVD 只在这些真实观测到的格子上拟合，不为空白格编造数值。这正是它与传统 SVD 的根本区别。",
+      "latex": {
+        "title": "低秩分解",
+        "latex": "R \\approx P Q^\\top,\\quad P\\in\\mathbb{R}^{|U|\\times k},\\; Q\\in\\mathbb{R}^{|I|\\times k}",
+        "explanation": "P 的行是用户隐向量，Q 的行是物品隐向量；k 远小于用户数或物品数。"
+      }
+    },
+    {
+      "step": 3,
+      "title": "偏置项：手松的用户与口碑片",
+      "body": "只用内积会逼隐向量同时解释两件事：① 这个人是不是「手松」（什么都打高分）；② 这部电影本身口碑好不好。偏置项把这两部分剥离出去：\n\n· μ：全站平均分（MovieLens 约 3.5）\n· b_u：用户 u 相对均值的偏移（老好人打高分 → b_u 为正）\n· b_i：物品 i 相对均值的偏移（神作 → b_i 为正）\n\n隐向量 p_u、q_i 只需捕捉「这个用户与这部电影在口味上是否合拍」，而不是重复承担基准分。",
+      "latex": {
+        "title": "预测公式",
+        "latex": "\\hat{r}_{ui}=\\mu+b_u+b_i+\\mathbf{p}_u^\\top\\mathbf{q}_i",
+        "explanation": "四项相加：全局基准 + 用户习惯 + 物品水准 + 个性化匹配。"
+      }
+    },
+    {
+      "step": 4,
+      "title": "损失函数：只在已知格子上优化",
+      "body": "训练集 K = {(u,i) | 用户 u 对物品 i 有真实评分 r_ui}。目标是最小化预测误差平方和，并对隐向量加 L2 正则防止过拟合（隐向量维度高、观测稀疏时尤其重要）。\n\n注意：求和只对 K 中的样本，不对缺失位置求和。缺失 ≠ 不喜欢，也不该被当成 0 分去拟合。",
+      "latex": {
+        "title": "FunkSVD 目标",
+        "latex": "\\min \\sum_{(u,i)\\in\\mathcal{K}}(r_{ui}-\\hat{r}_{ui})^2+\\lambda\\left(\\|\\mathbf{p}_u\\|^2+\\|\\mathbf{q}_i\\|^2+b_u^2+b_i^2\\right)",
+        "explanation": "λ 控制正则强度；只对已知评分集合 K 求和。"
+      }
+    },
+    {
+      "step": 5,
+      "title": "SGD：一条评分如何更新参数",
+      "body": "每轮随机打乱所有已知评分，逐条取出 (u,i,r)。先算预测 ŷ 和误差 e = r − ŷ，再按梯度下降更新。对 p_u 的梯度来自链式法则：∂(e²)/∂p_u = −2e·q_i，加上正则项 2λp_u，得到更新方向 e·q_i − λp_u。\n\n实现细节：更新 q_i 时要先用 p_u 的旧值（代码里 uf = pu[u].copy()），否则两条梯度会互相干扰，这是 SGD 矩阵分解的常用写法。偏置 b_u、b_i 的更新类似，相当于对误差 e 做带正则的一维回归。",
+      "diagram": "flowchart TD\n  sample[\"随机取 (u,i,r)\"] --> pred[\"算 ŷ = μ+b_u+b_i+p_u·q_i\"]\n  pred --> err[\"误差 e = r − ŷ\"]\n  err --> upd[\"更新 p_u, q_i, b_u, b_i\"]\n  upd --> sample",
+      "code": {
+        "title": "SGD 单步更新（对应 ml/models/funksvd.py）",
+        "language": "python",
+        "file_ref": "ml/models/funksvd.py",
+        "code": "# 对一条已知评分 (u, i, r) 做一步 SGD\npred = (\n    global_mean\n    + user_bias[u]\n    + item_bias[i]\n    + np.dot(user_factors[u], item_factors[i])  # 隐向量内积 = 个性化匹配\n)\nerr = r - pred  # 预测误差，正 → 预测偏低，负 → 预测偏高\n\nuf = user_factors[u].copy()  # 更新 q_i 前保存旧的 p_u\nuser_factors[u] += lr * (err * item_factors[i] - reg * user_factors[u])\nitem_factors[i] += lr * (err * uf - reg * item_factors[i])\nuser_bias[u] += lr * (err - reg * user_bias[u])\nitem_bias[i] += lr * (err - reg * item_bias[i])"
+      }
+    },
+    {
+      "step": 6,
+      "title": "训练完成后如何推荐",
+      "body": "隐向量学好后，对用户 u 计算所有未看过电影的预测分 ŷ_ui，按分数降序取 Top-N 即为推荐列表。向量化实现时，一次矩阵乘法 user_factors @ item_factors.T 得到全量分数，再加上偏置广播。\n\n本站的 live Demo 即在 MovieLens 1M 子集上训练 FunkSVD，用留一法评估 RMSE / Precision@10。",
+      "diagram": "flowchart LR\n  train[\"多 epoch SGD\"] --> embed[\"得到 P, Q, 偏置\"]\n  embed --> score[\"对未交互物品打分\"]\n  score --> topn[\"Top-N 推荐\"]"
+    }
+  ],
+  "use_cases": [
+    "评分预测",
+    "Embedding 预训练",
+    "召回向量"
+  ],
+  "assumptions": [
+    "偏好可由低维隐因子解释"
+  ],
+  "formulas": [],
+  "flow_steps": [
+    {
+      "id": "1",
+      "label": "协同过滤缺什么",
+      "description": "UserCF / ItemCF 能推荐，但每个用户只是一长串历史评分，物品也只是「被谁评过几分」——没有紧凑的「品味画像」。当用户和电影上百万时，相似度矩阵存不"
+    },
+    {
+      "id": "2",
+      "label": "矩阵如何被分解",
+      "description": "把评分矩阵 R（n_users × n_items）近似为两个瘦矩阵的乘积：R ≈ P Q^T。P 的每一行 p_u 是用户 u 的隐向量，Q 的每一行 q_i"
+    },
+    {
+      "id": "3",
+      "label": "偏置项：手松的用户与口碑片",
+      "description": "只用内积会逼隐向量同时解释两件事：① 这个人是不是「手松」（什么都打高分）；② 这部电影本身口碑好不好。偏置项把这两部分剥离出去：\n\n· μ：全站平均分（Mov"
+    },
+    {
+      "id": "4",
+      "label": "损失函数：只在已知格子上优化",
+      "description": "训练集 K = {(u,i) | 用户 u 对物品 i 有真实评分 r_ui}。目标是最小化预测误差平方和，并对隐向量加 L2 正则防止过拟合（隐向量维度高、观"
+    },
+    {
+      "id": "5",
+      "label": "SGD：一条评分如何更新参数",
+      "description": "每轮随机打乱所有已知评分，逐条取出 (u,i,r)。先算预测 ŷ 和误差 e = r − ŷ，再按梯度下降更新。对 p_u 的梯度来自链式法则：∂(e²)/∂p"
+    },
+    {
+      "id": "6",
+      "label": "训练完成后如何推荐",
+      "description": "隐向量学好后，对用户 u 计算所有未看过电影的预测分 ŷ_ui，按分数降序取 Top-N 即为推荐列表。向量化实现时，一次矩阵乘法 user_factors @"
+    }
+  ],
+  "mermaid_flow": null,
+  "architecture_diagram": "flowchart TB\n  subgraph data [稀疏评分矩阵 R]\n    obs[\"已知评分 (u,i,r)\"]\n  end\n  subgraph params [待学习参数]\n    mu[\"全局均值 μ\"]\n    bu[\"用户偏置 b_u\"]\n    bi[\"物品偏置 b_i\"]\n    pu[\"用户隐向量 p_u ∈ R^k\"]\n    qi[\"物品隐向量 q_i ∈ R^k\"]\n  end\n  obs --> pred[\"ŷ = μ + b_u + b_i + p_u·q_i\"]\n  mu --> pred\n  bu --> pred\n  bi --> pred\n  pu --> pred\n  qi --> pred\n  pred --> loss[\"只在已知格子上算平方误差 + L2\"]\n  loss --> sgd[\"SGD 更新 p_u, q_i, b_u, b_i\"]",
+  "code_blocks": [],
+  "related": [
+    "svd-plus-plus",
+    "bpr",
+    "neumf"
+  ],
+  "complexity": "O(epochs × nnz × k)"
+}
